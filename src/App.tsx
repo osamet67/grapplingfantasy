@@ -15,6 +15,7 @@ import Standings from "./pages/Standings";
 import ScoreImport from "./pages/ScoreImport";
 import FreeAgency from "./pages/FreeAgency";
 import Trades from "./pages/Trades";
+import JoinLeague from "./pages/JoinLeague";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -38,6 +39,7 @@ const App = () => (
             <Route path="/league/:id/trades" element={<Trades />} />
             <Route path="/draft/:id" element={<DraftRoom />} />
             <Route path="/rulebook" element={<Rulebook />} />
+            <Route path="/join/:id" element={<JoinLeague />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

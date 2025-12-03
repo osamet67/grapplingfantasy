@@ -54,18 +54,13 @@ const JoinLeague = () => {
 
       setLeague(leagueData);
 
-      // If there's a token, fetch the invitation to get the email
+      // If there's a token, use secure function to get invitation
       if (token) {
         const { data: inviteData } = await supabase
-          .from('invitations')
-          .select('email')
-          .eq('token', token)
-          .eq('league_id', id)
-          .eq('status', 'pending')
-          .maybeSingle();
+          .rpc('get_invitation_by_token', { _token: token });
         
-        if (inviteData?.email) {
-          setInvitedEmail(inviteData.email);
+        if (inviteData && inviteData.length > 0 && inviteData[0].league_id === id && inviteData[0].status === 'pending') {
+          setInvitedEmail(inviteData[0].email);
         }
       }
 

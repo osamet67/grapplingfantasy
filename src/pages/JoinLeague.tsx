@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ interface League {
 
 const JoinLeague = () => {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -27,6 +28,9 @@ const JoinLeague = () => {
   const [joining, setJoining] = useState(false);
   const [alreadyMember, setAlreadyMember] = useState(false);
   const [memberCount, setMemberCount] = useState(0);
+  const [invitedEmail, setInvitedEmail] = useState<string | null>(null);
+  
+  const token = searchParams.get('token');
 
   useEffect(() => {
     if (id) {
@@ -49,6 +53,21 @@ const JoinLeague = () => {
       }
 
       setLeague(leagueData);
+
+      // If there's a token, fetch the invitation to get the email
+      if (token) {
+        const { data: inviteData } = await supabase
+          .from('invitations')
+          .select('email')
+          .eq('token', token)
+          .eq('league_id', id)
+          .eq('status', 'pending')
+          .maybeSingle();
+        
+        if (inviteData?.email) {
+          setInvitedEmail(inviteData.email);
+        }
+      }
 
       // Check if user is already a member (only if authenticated)
       if (user) {
@@ -200,13 +219,13 @@ const JoinLeague = () => {
               </div>
             </div>
 
-            <Link to={`/auth?redirect=/join/${id}`}>
+            <Link to={`/auth?redirect=/join/${id}${token ? `?token=${token}` : ''}${invitedEmail ? `&email=${encodeURIComponent(invitedEmail)}` : ''}`}>
               <Button variant="gold" size="lg" className="text-lg px-8 py-6">
                 Sign Up to Join League
               </Button>
             </Link>
             <p className="text-sm text-muted-foreground mt-4">
-              Already have an account? <Link to={`/auth?redirect=/join/${id}`} className="text-primary hover:underline">Sign in</Link>
+              Already have an account? <Link to={`/auth?redirect=/join/${id}${token ? `?token=${token}` : ''}${invitedEmail ? `&email=${encodeURIComponent(invitedEmail)}` : ''}`} className="text-primary hover:underline">Sign in</Link>
             </p>
           </div>
         </div>
@@ -258,7 +277,7 @@ const JoinLeague = () => {
           <p className="text-muted-foreground mb-8 max-w-xl mx-auto">
             Join {league.name} and prove you have what it takes to build a championship roster.
           </p>
-          <Link to={`/auth?redirect=/join/${id}`}>
+          <Link to={`/auth?redirect=/join/${id}${token ? `?token=${token}` : ''}${invitedEmail ? `&email=${encodeURIComponent(invitedEmail)}` : ''}`}>
             <Button variant="gold" size="lg">
               Create Your Account
             </Button>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
@@ -15,8 +15,12 @@ const authSchema = z.object({
 });
 
 const Auth = () => {
-  const [isLogin, setIsLogin] = useState(true);
-  const [email, setEmail] = useState('');
+  const [searchParams] = useSearchParams();
+  const prefilledEmail = searchParams.get('email') || '';
+  const redirectTo = searchParams.get('redirect') || '/dashboard';
+  
+  const [isLogin, setIsLogin] = useState(!prefilledEmail); // Default to signup if email provided
+  const [email, setEmail] = useState(prefilledEmail);
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
@@ -24,10 +28,14 @@ const Auth = () => {
   
   const { signIn, signUp } = useAuth();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const { toast } = useToast();
-  
-  const redirectTo = searchParams.get('redirect') || '/dashboard';
+
+  useEffect(() => {
+    if (prefilledEmail) {
+      setEmail(prefilledEmail);
+      setIsLogin(false); // Switch to signup mode for invited users
+    }
+  }, [prefilledEmail]);
 
   const validateForm = () => {
     try {

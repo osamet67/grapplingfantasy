@@ -93,19 +93,26 @@ const LeagueLobby = () => {
 
     setInviting(true);
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('invitations')
         .insert({
           league_id: league.id,
           email: inviteEmail.trim().toLowerCase(),
           invited_by_user_id: user.id,
-        });
+        })
+        .select('token')
+        .single();
 
       if (error) throw error;
 
+      // Copy personalized invite link to clipboard
+      const baseUrl = import.meta.env.VITE_APP_URL || window.location.origin;
+      const personalizedLink = `${baseUrl}/join/${league.id}?token=${data.token}`;
+      navigator.clipboard.writeText(personalizedLink);
+
       toast({
-        title: "Invitation sent!",
-        description: `Invited ${inviteEmail} to join the league.`,
+        title: "Invitation created!",
+        description: `Personalized invite link for ${inviteEmail} copied to clipboard.`,
       });
       setInviteEmail('');
     } catch (error: any) {

@@ -219,13 +219,13 @@ const JoinLeague = () => {
               </div>
             </div>
 
-            <Link to={`/auth?redirect=/join/${id}${token ? `?token=${token}` : ''}${invitedEmail ? `&email=${encodeURIComponent(invitedEmail)}` : ''}`}>
+            <Link to={`/auth?mode=signup&redirect=${encodeURIComponent(`/join/${id}${token ? `?token=${token}` : ''}`)}${invitedEmail ? `&email=${encodeURIComponent(invitedEmail)}` : ''}`}>
               <Button variant="gold" size="lg" className="text-lg px-8 py-6">
                 Sign Up to Join League
               </Button>
             </Link>
             <p className="text-sm text-muted-foreground mt-4">
-              Already have an account? <Link to={`/auth?redirect=/join/${id}${token ? `?token=${token}` : ''}${invitedEmail ? `&email=${encodeURIComponent(invitedEmail)}` : ''}`} className="text-primary hover:underline">Sign in</Link>
+              Already have an account? <Link to={`/auth?mode=signin&redirect=${encodeURIComponent(`/join/${id}${token ? `?token=${token}` : ''}`)}${invitedEmail ? `&email=${encodeURIComponent(invitedEmail)}` : ''}`} className="text-primary hover:underline">Sign in</Link>
             </p>
           </div>
         </div>
@@ -277,7 +277,7 @@ const JoinLeague = () => {
           <p className="text-muted-foreground mb-8 max-w-xl mx-auto">
             Join {league.name} and prove you have what it takes to build a championship roster.
           </p>
-          <Link to={`/auth?redirect=/join/${id}${token ? `?token=${token}` : ''}${invitedEmail ? `&email=${encodeURIComponent(invitedEmail)}` : ''}`}>
+          <Link to={`/auth?mode=signup&redirect=${encodeURIComponent(`/join/${id}${token ? `?token=${token}` : ''}`)}${invitedEmail ? `&email=${encodeURIComponent(invitedEmail)}` : ''}`}>
             <Button variant="gold" size="lg">
               Create Your Account
             </Button>

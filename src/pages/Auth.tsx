@@ -18,8 +18,10 @@ const Auth = () => {
   const [searchParams] = useSearchParams();
   const prefilledEmail = searchParams.get('email') || '';
   const redirectTo = searchParams.get('redirect') || '/dashboard';
+  const mode = searchParams.get('mode');
   
-  const [isLogin, setIsLogin] = useState(!prefilledEmail); // Default to signup if email provided
+  // Default to signup if mode=signup or if email is pre-filled (invited user)
+  const [isLogin, setIsLogin] = useState(mode === 'signin' || (!mode && !prefilledEmail));
   const [email, setEmail] = useState(prefilledEmail);
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -33,9 +35,13 @@ const Auth = () => {
   useEffect(() => {
     if (prefilledEmail) {
       setEmail(prefilledEmail);
-      setIsLogin(false); // Switch to signup mode for invited users
     }
-  }, [prefilledEmail]);
+    if (mode === 'signup') {
+      setIsLogin(false);
+    } else if (mode === 'signin') {
+      setIsLogin(true);
+    }
+  }, [prefilledEmail, mode]);
 
   const validateForm = () => {
     try {

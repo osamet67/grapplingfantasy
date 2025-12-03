@@ -5,7 +5,17 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { Trophy, ArrowLeft, Users, Crown, Mail, Copy, Play, Book, UserPlus, ArrowLeftRight } from 'lucide-react';
+import { Trophy, ArrowLeft, Users, Crown, Mail, Copy, Play, Book, UserPlus, ArrowLeftRight, Pencil, X, Check, UserMinus } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 interface League {
   id: string;
@@ -36,10 +46,16 @@ const LeagueLobby = () => {
   const [inviteEmail, setInviteEmail] = useState('');
   const [loading, setLoading] = useState(true);
   const [inviting, setInviting] = useState(false);
+  const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
+  const [editingTeamName, setEditingTeamName] = useState('');
+  const [editingProfileName, setEditingProfileName] = useState(false);
+  const [newProfileName, setNewProfileName] = useState('');
+  const [memberToKick, setMemberToKick] = useState<Member | null>(null);
   const navigate = useNavigate();
   const { toast } = useToast();
 
   const isCommissioner = league?.commissioner_id === user?.id;
+  const currentUserMember = members.find(m => m.user_id === user?.id);
 
   useEffect(() => {
     if (id) {
@@ -164,6 +180,81 @@ const LeagueLobby = () => {
     }
   };
 
+  const handleUpdateTeamName = async (memberId: string) => {
+    if (!editingTeamName.trim()) return;
+    
+    try {
+      const { error } = await supabase
+        .from('league_members')
+        .update({ team_name: editingTeamName.trim() })
+        .eq('id', memberId);
+
+      if (error) throw error;
+
+      setMembers(members.map(m => 
+        m.id === memberId ? { ...m, team_name: editingTeamName.trim() } : m
+      ));
+      setEditingTeamId(null);
+      toast({ title: "Team name updated" });
+    } catch (error: any) {
+      toast({
+        title: "Error updating team name",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleUpdateProfileName = async () => {
+    if (!newProfileName.trim() || !user) return;
+    
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ name: newProfileName.trim() })
+        .eq('id', user.id);
+
+      if (error) throw error;
+
+      setMembers(members.map(m => 
+        m.user_id === user.id 
+          ? { ...m, profiles: { ...m.profiles, name: newProfileName.trim() } } 
+          : m
+      ));
+      setEditingProfileName(false);
+      toast({ title: "Profile name updated" });
+    } catch (error: any) {
+      toast({
+        title: "Error updating profile name",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleKickMember = async () => {
+    if (!memberToKick) return;
+    
+    try {
+      const { error } = await supabase
+        .from('league_members')
+        .delete()
+        .eq('id', memberToKick.id);
+
+      if (error) throw error;
+
+      setMembers(members.filter(m => m.id !== memberToKick.id));
+      setMemberToKick(null);
+      toast({ title: "Member removed from league" });
+    } catch (error: any) {
+      toast({
+        title: "Error removing member",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -280,34 +371,121 @@ const LeagueLobby = () => {
                 </div>
               </div>
               <div className="divide-y divide-border/50">
-                {members.map((member) => (
-                  <div key={member.id} className="p-4 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-secondary rounded-full flex items-center justify-center">
-                        <span className="text-sm font-medium">
-                          {(member.profiles?.name || member.profiles?.email || '?')[0].toUpperCase()}
-                        </span>
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium">{member.team_name}</span>
-                          {member.role === 'commissioner' && (
-                            <Crown className="w-4 h-4 text-primary" />
+                {members.map((member) => {
+                  const isOwnMember = member.user_id === user?.id;
+                  const canKick = isCommissioner && league.status === 'pre_draft' && !isOwnMember;
+                  
+                  return (
+                    <div key={member.id} className="p-4 flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-secondary rounded-full flex items-center justify-center">
+                          <span className="text-sm font-medium">
+                            {(member.profiles?.name || member.profiles?.email || '?')[0].toUpperCase()}
+                          </span>
+                        </div>
+                        <div>
+                          {editingTeamId === member.id ? (
+                            <div className="flex items-center gap-2">
+                              <Input
+                                value={editingTeamName}
+                                onChange={(e) => setEditingTeamName(e.target.value)}
+                                className="h-7 w-40 bg-secondary"
+                                autoFocus
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') handleUpdateTeamName(member.id);
+                                  if (e.key === 'Escape') setEditingTeamId(null);
+                                }}
+                              />
+                              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleUpdateTeamName(member.id)}>
+                                <Check className="w-4 h-4 text-green-500" />
+                              </Button>
+                              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditingTeamId(null)}>
+                                <X className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium">{member.team_name}</span>
+                              {member.role === 'commissioner' && (
+                                <Crown className="w-4 h-4 text-primary" />
+                              )}
+                              {isOwnMember && (
+                                <Button 
+                                  size="icon" 
+                                  variant="ghost" 
+                                  className="h-6 w-6 opacity-50 hover:opacity-100"
+                                  onClick={() => {
+                                    setEditingTeamId(member.id);
+                                    setEditingTeamName(member.team_name);
+                                  }}
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                </Button>
+                              )}
+                            </div>
+                          )}
+                          <div className="flex items-center gap-1">
+                            <span className="text-sm text-muted-foreground">
+                              {member.profiles?.name || member.profiles?.email}
+                            </span>
+                            {isOwnMember && !editingProfileName && (
+                              <Button 
+                                size="icon" 
+                                variant="ghost" 
+                                className="h-5 w-5 opacity-50 hover:opacity-100"
+                                onClick={() => {
+                                  setEditingProfileName(true);
+                                  setNewProfileName(member.profiles?.name || '');
+                                }}
+                              >
+                                <Pencil className="w-2.5 h-2.5" />
+                              </Button>
+                            )}
+                          </div>
+                          {isOwnMember && editingProfileName && (
+                            <div className="flex items-center gap-2 mt-1">
+                              <Input
+                                value={newProfileName}
+                                onChange={(e) => setNewProfileName(e.target.value)}
+                                placeholder="Your name"
+                                className="h-7 w-40 bg-secondary"
+                                autoFocus
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') handleUpdateProfileName();
+                                  if (e.key === 'Escape') setEditingProfileName(false);
+                                }}
+                              />
+                              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={handleUpdateProfileName}>
+                                <Check className="w-4 h-4 text-green-500" />
+                              </Button>
+                              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditingProfileName(false)}>
+                                <X className="w-4 h-4" />
+                              </Button>
+                            </div>
                           )}
                         </div>
-                        <span className="text-sm text-muted-foreground">
-                          {member.profiles?.name || member.profiles?.email}
-                        </span>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <div className="text-right">
+                          <div className="text-sm font-medium text-primary">
+                            {member.budget_remaining} FC
+                          </div>
+                          <div className="text-xs text-muted-foreground">Budget</div>
+                        </div>
+                        {canKick && (
+                          <Button 
+                            size="icon" 
+                            variant="ghost" 
+                            className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                            onClick={() => setMemberToKick(member)}
+                          >
+                            <UserMinus className="w-4 h-4" />
+                          </Button>
+                        )}
                       </div>
                     </div>
-                    <div className="text-right">
-                      <div className="text-sm font-medium text-primary">
-                        {member.budget_remaining} FC
-                      </div>
-                      <div className="text-xs text-muted-foreground">Budget</div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -369,6 +547,24 @@ const LeagueLobby = () => {
           )}
         </div>
       </main>
+
+      {/* Kick Member Confirmation Dialog */}
+      <AlertDialog open={!!memberToKick} onOpenChange={() => setMemberToKick(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove Member</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to remove <span className="font-medium text-foreground">{memberToKick?.team_name}</span> from the league? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleKickMember} className="bg-destructive hover:bg-destructive/90">
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

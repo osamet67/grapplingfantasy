@@ -147,6 +147,7 @@ const Index = () => {
             </div>
             <div className="flex items-center gap-6 text-sm text-muted-foreground">
               <Link to="/rulebook" className="hover:text-foreground transition-colors">Rulebook</Link>
+              <Link to="/admin/login" className="hover:text-foreground transition-colors">Admin</Link>
               <span>© 2024 Fantasy BJJ</span>
             </div>
           </div>

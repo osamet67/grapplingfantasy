@@ -5,7 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { Trophy, Users, ArrowLeft } from 'lucide-react';
+import { Trophy, Users, ArrowLeft, Zap, Target, Medal, Crown, Calendar } from 'lucide-react';
 
 interface League {
   id: string;
@@ -26,16 +26,17 @@ const JoinLeague = () => {
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
   const [alreadyMember, setAlreadyMember] = useState(false);
+  const [memberCount, setMemberCount] = useState(0);
 
   useEffect(() => {
-    if (!authLoading && id) {
+    if (id) {
       fetchLeagueData();
     }
-  }, [id, authLoading, user]);
+  }, [id, user]);
 
   const fetchLeagueData = async () => {
     try {
-      // First check if league exists (public query)
+      // Fetch league (public query now)
       const { data: leagueData, error: leagueError } = await supabase
         .from('leagues')
         .select('id, name, season_type, event_arc_description, status')
@@ -43,18 +44,13 @@ const JoinLeague = () => {
         .maybeSingle();
 
       if (leagueError || !leagueData) {
-        toast({
-          title: "League not found",
-          description: "This invite link may be invalid or expired.",
-          variant: "destructive",
-        });
         setLoading(false);
         return;
       }
 
       setLeague(leagueData);
 
-      // Check if user is already a member
+      // Check if user is already a member (only if authenticated)
       if (user) {
         const { data: memberData } = await supabase
           .from('league_members')
@@ -66,13 +62,17 @@ const JoinLeague = () => {
         if (memberData) {
           setAlreadyMember(true);
         }
+
+        // Get member count (only visible to authenticated users due to RLS)
+        const { count } = await supabase
+          .from('league_members')
+          .select('*', { count: 'exact', head: true })
+          .eq('league_id', id);
+        
+        setMemberCount(count || 0);
       }
     } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
+      console.error('Error fetching league:', error);
     } finally {
       setLoading(false);
     }
@@ -111,14 +111,24 @@ const JoinLeague = () => {
     }
   };
 
-  if (authLoading || loading) {
+  const getSeasonLabel = () => {
+    if (!league) return '';
+    switch (league.season_type) {
+      case 'full': return 'Full Season';
+      case 'half': return 'Half Season';
+      case 'event_arc': return league.event_arc_description || 'Event Arc';
+      default: return league.season_type;
+    }
+  };
+
+  if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
           <div className="w-12 h-12 bg-gradient-gold rounded-lg flex items-center justify-center mx-auto mb-4 animate-pulse">
             <Trophy className="w-6 h-6 text-primary-foreground" />
           </div>
-          <p className="text-muted-foreground">Loading...</p>
+          <p className="text-muted-foreground">Loading invitation...</p>
         </div>
       </div>
     );
@@ -146,20 +156,111 @@ const JoinLeague = () => {
     );
   }
 
+  // Unauthenticated user - show hype landing page
   if (!user) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center max-w-md mx-auto px-6">
-          <div className="w-16 h-16 bg-gradient-gold rounded-full flex items-center justify-center mx-auto mb-4">
-            <Users className="w-8 h-8 text-primary-foreground" />
+      <div className="min-h-screen bg-background">
+        {/* Hero Section */}
+        <div className="relative overflow-hidden">
+          <div className="absolute inset-0 bg-gradient-to-b from-primary/10 via-transparent to-transparent" />
+          <div className="absolute top-20 left-1/4 w-64 h-64 bg-primary/20 rounded-full blur-3xl" />
+          <div className="absolute top-40 right-1/4 w-48 h-48 bg-primary/10 rounded-full blur-2xl" />
+          
+          <div className="relative container mx-auto px-6 py-16 text-center">
+            <div className="inline-flex items-center gap-2 px-4 py-2 bg-primary/20 rounded-full text-primary text-sm font-medium mb-6">
+              <Trophy className="w-4 h-4" />
+              You've Been Invited
+            </div>
+            
+            <h1 className="font-display text-5xl md:text-6xl tracking-wider mb-4">
+              JOIN THE <span className="text-primary">BATTLE</span>
+            </h1>
+            
+            <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-8">
+              You've been invited to compete in <span className="text-foreground font-semibold">{league.name}</span>. 
+              Draft elite grapplers, track their performances, and dominate your league.
+            </p>
+
+            {/* League Card */}
+            <div className="max-w-md mx-auto mb-12">
+              <div className="card-elevated rounded-2xl p-8 border border-primary/30 bg-gradient-to-br from-card to-card/50">
+                <div className="w-20 h-20 bg-gradient-gold rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-gold">
+                  <Crown className="w-10 h-10 text-primary-foreground" />
+                </div>
+                <h2 className="font-display text-3xl tracking-wide mb-2">{league.name}</h2>
+                <div className="inline-flex items-center gap-2 px-3 py-1 bg-secondary rounded-full text-sm text-muted-foreground mb-4">
+                  <Calendar className="w-3 h-3" />
+                  {getSeasonLabel()}
+                </div>
+                {league.status === 'pre_draft' && (
+                  <p className="text-green-400 text-sm font-medium">
+                    ✨ Draft hasn't started yet - perfect timing!
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <Link to={`/auth?redirect=/join/${id}`}>
+              <Button variant="gold" size="lg" className="text-lg px-8 py-6">
+                Sign Up to Join League
+              </Button>
+            </Link>
+            <p className="text-sm text-muted-foreground mt-4">
+              Already have an account? <Link to={`/auth?redirect=/join/${id}`} className="text-primary hover:underline">Sign in</Link>
+            </p>
           </div>
-          <h1 className="font-display text-2xl mb-2">Join {league.name}</h1>
-          <p className="text-muted-foreground mb-6">
-            Sign in or create an account to join this league.
+        </div>
+
+        {/* Features Section */}
+        <div className="container mx-auto px-6 py-16">
+          <h2 className="font-display text-2xl tracking-wide text-center mb-12">
+            WHY <span className="text-primary">FANTASY BJJ</span>?
+          </h2>
+          
+          <div className="grid md:grid-cols-3 gap-8 max-w-4xl mx-auto">
+            <div className="text-center">
+              <div className="w-14 h-14 bg-primary/20 rounded-xl flex items-center justify-center mx-auto mb-4">
+                <Target className="w-7 h-7 text-primary" />
+              </div>
+              <h3 className="font-display text-lg mb-2">DRAFT ELITE ATHLETES</h3>
+              <p className="text-muted-foreground text-sm">
+                Build your dream team from the world's best BJJ competitors in an exciting auction draft.
+              </p>
+            </div>
+            
+            <div className="text-center">
+              <div className="w-14 h-14 bg-primary/20 rounded-xl flex items-center justify-center mx-auto mb-4">
+                <Zap className="w-7 h-7 text-primary" />
+              </div>
+              <h3 className="font-display text-lg mb-2">REAL-TIME SCORING</h3>
+              <p className="text-muted-foreground text-sm">
+                Earn points for submissions, decisions, and podium finishes at major events.
+              </p>
+            </div>
+            
+            <div className="text-center">
+              <div className="w-14 h-14 bg-primary/20 rounded-xl flex items-center justify-center mx-auto mb-4">
+                <Medal className="w-7 h-7 text-primary" />
+              </div>
+              <h3 className="font-display text-lg mb-2">COMPETE FOR GLORY</h3>
+              <p className="text-muted-foreground text-sm">
+                Trade athletes, manage your roster, and climb the standings to claim victory.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* CTA Footer */}
+        <div className="container mx-auto px-6 py-16 text-center border-t border-border/50">
+          <h2 className="font-display text-3xl tracking-wide mb-4">
+            READY TO <span className="text-primary">COMPETE</span>?
+          </h2>
+          <p className="text-muted-foreground mb-8 max-w-xl mx-auto">
+            Join {league.name} and prove you have what it takes to build a championship roster.
           </p>
           <Link to={`/auth?redirect=/join/${id}`}>
             <Button variant="gold" size="lg">
-              Sign In to Join
+              Create Your Account
             </Button>
           </Link>
         </div>
@@ -167,6 +268,7 @@ const JoinLeague = () => {
     );
   }
 
+  // Already a member
   if (alreadyMember) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -188,6 +290,7 @@ const JoinLeague = () => {
     );
   }
 
+  // League already started
   if (league.status !== 'pre_draft') {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -199,10 +302,10 @@ const JoinLeague = () => {
           <p className="text-muted-foreground mb-6">
             {league.name} has already started and is no longer accepting new members.
           </p>
-          <Link to="/">
+          <Link to="/dashboard">
             <Button variant="outline">
               <ArrowLeft className="w-4 h-4 mr-2" />
-              Go Home
+              Go to Dashboard
             </Button>
           </Link>
         </div>
@@ -210,6 +313,7 @@ const JoinLeague = () => {
     );
   }
 
+  // Authenticated user - show join form
   return (
     <div className="min-h-screen bg-background flex items-center justify-center">
       <div className="w-full max-w-md mx-auto px-6">
@@ -220,9 +324,8 @@ const JoinLeague = () => {
             </div>
             <h1 className="font-display text-2xl mb-2">Join {league.name}</h1>
             <p className="text-muted-foreground text-sm">
-              {league.season_type === 'full' && 'Full Season'}
-              {league.season_type === 'half' && 'Half Season'}
-              {league.season_type === 'event_arc' && `Event Arc: ${league.event_arc_description || 'Custom'}`}
+              {getSeasonLabel()}
+              {memberCount > 0 && ` • ${memberCount} member${memberCount !== 1 ? 's' : ''}`}
             </p>
           </div>
 
@@ -239,6 +342,9 @@ const JoinLeague = () => {
                 minLength={2}
                 maxLength={50}
               />
+              <p className="text-xs text-muted-foreground mt-1">
+                This is how other players will see you in the league.
+              </p>
             </div>
             <Button
               type="submit"

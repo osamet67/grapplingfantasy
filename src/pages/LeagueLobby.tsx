@@ -120,7 +120,9 @@ const LeagueLobby = () => {
   };
 
   const copyInviteLink = () => {
-    const link = `${window.location.origin}/join/${league?.id}`;
+    // Use production URL if available, otherwise fall back to current origin
+    const baseUrl = import.meta.env.VITE_APP_URL || window.location.origin;
+    const link = `${baseUrl}/join/${league?.id}`;
     navigator.clipboard.writeText(link);
     toast({
       title: "Link copied!",

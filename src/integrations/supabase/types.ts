@@ -705,6 +705,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_invitation_by_token: {
+        Args: { _token: string }
+        Returns: {
+          email: string
+          expires_at: string
+          id: string
+          league_id: string
+          status: Database["public"]["Enums"]["invitation_status"]
+        }[]
+      }
       is_league_member: {
         Args: { _league_id: string; _user_id: string }
         Returns: boolean

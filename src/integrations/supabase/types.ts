@@ -705,6 +705,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_join_league: {
+        Args: { _league_id: string; _user_id: string }
+        Returns: boolean
+      }
       get_invitation_by_token: {
         Args: { _token: string }
         Returns: {

@@ -109,6 +109,33 @@ export type Database = {
           },
         ]
       }
+      events: {
+        Row: {
+          created_at: string
+          event_date: string | null
+          id: string
+          multiplier: number
+          name: string
+          tier: Database["public"]["Enums"]["event_tier"]
+        }
+        Insert: {
+          created_at?: string
+          event_date?: string | null
+          id?: string
+          multiplier?: number
+          name: string
+          tier?: Database["public"]["Enums"]["event_tier"]
+        }
+        Update: {
+          created_at?: string
+          event_date?: string | null
+          id?: string
+          multiplier?: number
+          name?: string
+          tier?: Database["public"]["Enums"]["event_tier"]
+        }
+        Relationships: []
+      }
       invitations: {
         Row: {
           created_at: string
@@ -246,6 +273,63 @@ export type Database = {
           },
         ]
       }
+      matches: {
+        Row: {
+          athlete_id: string
+          created_at: string
+          event_id: string
+          id: string
+          is_podium_bronze: boolean
+          is_podium_gold: boolean
+          is_podium_silver: boolean
+          method: Database["public"]["Enums"]["win_method"]
+          opponent_tier: Database["public"]["Enums"]["opponent_tier"] | null
+          raw_points: number
+          result: Database["public"]["Enums"]["match_result"]
+        }
+        Insert: {
+          athlete_id: string
+          created_at?: string
+          event_id: string
+          id?: string
+          is_podium_bronze?: boolean
+          is_podium_gold?: boolean
+          is_podium_silver?: boolean
+          method?: Database["public"]["Enums"]["win_method"]
+          opponent_tier?: Database["public"]["Enums"]["opponent_tier"] | null
+          raw_points?: number
+          result: Database["public"]["Enums"]["match_result"]
+        }
+        Update: {
+          athlete_id?: string
+          created_at?: string
+          event_id?: string
+          id?: string
+          is_podium_bronze?: boolean
+          is_podium_gold?: boolean
+          is_podium_silver?: boolean
+          method?: Database["public"]["Enums"]["win_method"]
+          opponent_tier?: Database["public"]["Enums"]["opponent_tier"] | null
+          raw_points?: number
+          result?: Database["public"]["Enums"]["match_result"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "matches_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "matches_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -321,6 +405,103 @@ export type Database = {
           },
         ]
       }
+      score_entries: {
+        Row: {
+          athlete_id: string
+          breakdown: Json | null
+          created_at: string
+          id: string
+          league_id: string
+          match_id: string
+          points_earned: number
+        }
+        Insert: {
+          athlete_id: string
+          breakdown?: Json | null
+          created_at?: string
+          id?: string
+          league_id: string
+          match_id: string
+          points_earned?: number
+        }
+        Update: {
+          athlete_id?: string
+          breakdown?: Json | null
+          created_at?: string
+          id?: string
+          league_id?: string
+          match_id?: string
+          points_earned?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "score_entries_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "score_entries_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "score_entries_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      score_imports: {
+        Row: {
+          created_at: string
+          id: string
+          imported_by_user_id: string
+          league_id: string
+          parsed_results: Json | null
+          raw_text: string
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          imported_by_user_id: string
+          league_id: string
+          parsed_results?: Json | null
+          raw_text: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          imported_by_user_id?: string
+          league_id?: string
+          parsed_results?: Json | null
+          raw_text?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "score_imports_imported_by_user_id_fkey"
+            columns: ["imported_by_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "score_imports_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -330,12 +511,28 @@ export type Database = {
     }
     Enums: {
       acquired_via: "draft" | "trade" | "free_agency"
+      event_tier: "major" | "regional" | "minor" | "superfight"
       invitation_status: "pending" | "accepted" | "expired"
       league_status: "pre_draft" | "drafting" | "active" | "completed"
+      match_result:
+        | "win"
+        | "loss"
+        | "dq_win"
+        | "walkover_win"
+        | "bye"
+        | "no_show"
       member_role: "commissioner" | "player"
       nomination_status: "active" | "won"
+      opponent_tier: "higher" | "same" | "lower" | "famous"
       season_type: "full" | "half" | "event_arc"
       slot_type: "active" | "reserve"
+      win_method:
+        | "submission"
+        | "points_10plus"
+        | "points_2_9"
+        | "advantages"
+        | "ref_decision"
+        | "none"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -464,12 +661,23 @@ export const Constants = {
   public: {
     Enums: {
       acquired_via: ["draft", "trade", "free_agency"],
+      event_tier: ["major", "regional", "minor", "superfight"],
       invitation_status: ["pending", "accepted", "expired"],
       league_status: ["pre_draft", "drafting", "active", "completed"],
+      match_result: ["win", "loss", "dq_win", "walkover_win", "bye", "no_show"],
       member_role: ["commissioner", "player"],
       nomination_status: ["active", "won"],
+      opponent_tier: ["higher", "same", "lower", "famous"],
       season_type: ["full", "half", "event_arc"],
       slot_type: ["active", "reserve"],
+      win_method: [
+        "submission",
+        "points_10plus",
+        "points_2_9",
+        "advantages",
+        "ref_decision",
+        "none",
+      ],
     },
   },
 } as const

@@ -197,6 +197,12 @@ const LeagueLobby = () => {
             Dashboard
           </Link>
           <div className="flex items-center gap-2">
+            <Link to={`/league/${id}/standings`}>
+              <Button variant="ghost" size="sm">
+                <Trophy className="w-4 h-4 mr-2" />
+                Standings
+              </Button>
+            </Link>
             <Link to="/rulebook">
               <Button variant="ghost" size="sm">
                 <Book className="w-4 h-4 mr-2" />

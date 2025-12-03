@@ -72,7 +72,12 @@ const JoinLeague = () => {
         // Check if user is commissioner
         if (leagueData.commissioner_id === user.id) {
           setIsCommissioner(true);
-          setHasValidInvitation(true); // Commissioner can always join their own league
+          setHasValidInvitation(true);
+        }
+
+        // Allow open join for pre_draft leagues via invite link
+        if (leagueData.status === 'pre_draft') {
+          setHasValidInvitation(true);
         }
 
         const { data: memberData } = await supabase

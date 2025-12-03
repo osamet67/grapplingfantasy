@@ -46,16 +46,16 @@ export default function AdminDashboard() {
 
       if (leaguesError) throw leaguesError;
 
-      const { data: membersData, error: membersError } = await supabase
-        .from('league_members')
-        .select('league_id');
+      // Use SECURITY DEFINER function to get member counts (bypasses RLS)
+      const { data: countsData, error: countsError } = await supabase
+        .rpc('get_league_member_counts');
 
-      if (membersError) throw membersError;
+      if (countsError) throw countsError;
 
-      const memberCounts = membersData.reduce((acc: Record<string, number>, member) => {
-        acc[member.league_id] = (acc[member.league_id] || 0) + 1;
+      const memberCounts = (countsData || []).reduce((acc: Record<string, number>, row: { league_id: string; member_count: number }) => {
+        acc[row.league_id] = row.member_count;
         return acc;
-      }, {});
+      }, {} as Record<string, number>);
 
       const leaguesWithCounts = (leaguesData || []).map(league => ({
         ...league,

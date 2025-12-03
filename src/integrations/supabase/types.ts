@@ -715,6 +715,13 @@ export type Database = {
           status: Database["public"]["Enums"]["invitation_status"]
         }[]
       }
+      get_league_member_counts: {
+        Args: never
+        Returns: {
+          league_id: string
+          member_count: number
+        }[]
+      }
       is_league_member: {
         Args: { _league_id: string; _user_id: string }
         Returns: boolean

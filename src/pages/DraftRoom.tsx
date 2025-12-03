@@ -1,0 +1,422 @@
+import { useEffect, useState } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/integrations/supabase/client';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { useToast } from '@/hooks/use-toast';
+import { Trophy, ArrowLeft, Gavel, Users, DollarSign } from 'lucide-react';
+
+interface League {
+  id: string;
+  name: string;
+  status: string;
+}
+
+interface Athlete {
+  id: string;
+  name: string;
+  team: string | null;
+  belt: string | null;
+  weight_class: string | null;
+}
+
+interface Member {
+  id: string;
+  user_id: string;
+  team_name: string;
+  budget_remaining: number;
+}
+
+interface Nomination {
+  id: string;
+  athlete_id: string;
+  current_bid: number;
+  leading_member_id: string | null;
+  status: string;
+  athletes: Athlete;
+}
+
+const DraftRoom = () => {
+  const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
+  const [league, setLeague] = useState<League | null>(null);
+  const [athletes, setAthletes] = useState<Athlete[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [currentNomination, setCurrentNomination] = useState<Nomination | null>(null);
+  const [bidAmount, setBidAmount] = useState('');
+  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
+  const { toast } = useToast();
+
+  const currentMember = members.find(m => m.user_id === user?.id);
+
+  useEffect(() => {
+    if (id) {
+      fetchDraftData();
+      setupRealtimeSubscription();
+    }
+  }, [id]);
+
+  const fetchDraftData = async () => {
+    try {
+      const { data: leagueData, error: leagueError } = await supabase
+        .from('leagues')
+        .select('*')
+        .eq('id', id)
+        .single();
+
+      if (leagueError) throw leagueError;
+      setLeague(leagueData);
+
+      const { data: athletesData, error: athletesError } = await supabase
+        .from('athletes')
+        .select('*')
+        .eq('is_active', true)
+        .order('name');
+
+      if (athletesError) throw athletesError;
+      setAthletes(athletesData);
+
+      const { data: membersData, error: membersError } = await supabase
+        .from('league_members')
+        .select('id, user_id, team_name, budget_remaining')
+        .eq('league_id', id);
+
+      if (membersError) throw membersError;
+      setMembers(membersData);
+
+      const { data: nominationData } = await supabase
+        .from('draft_nominations')
+        .select(`
+          id,
+          athlete_id,
+          current_bid,
+          leading_member_id,
+          status,
+          athletes (id, name, team, belt, weight_class)
+        `)
+        .eq('league_id', id)
+        .eq('status', 'active')
+        .single();
+
+      if (nominationData) {
+        setCurrentNomination(nominationData as Nomination);
+      }
+    } catch (error: any) {
+      toast({
+        title: "Error loading draft",
+        description: error.message,
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const setupRealtimeSubscription = () => {
+    const channel = supabase
+      .channel('draft-updates')
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'draft_nominations',
+        filter: `league_id=eq.${id}`,
+      }, () => {
+        fetchDraftData();
+      })
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'league_members',
+        filter: `league_id=eq.${id}`,
+      }, () => {
+        fetchDraftData();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  };
+
+  const handleNominate = async (athlete: Athlete) => {
+    if (!currentMember || currentNomination) return;
+
+    try {
+      const { error } = await supabase
+        .from('draft_nominations')
+        .insert({
+          league_id: id,
+          nominated_by_member_id: currentMember.id,
+          athlete_id: athlete.id,
+          current_bid: 1,
+          leading_member_id: currentMember.id,
+        });
+
+      if (error) throw error;
+      setBidAmount('');
+    } catch (error: any) {
+      toast({
+        title: "Error nominating athlete",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleBid = async () => {
+    if (!currentMember || !currentNomination) return;
+
+    const bid = parseInt(bidAmount);
+    if (isNaN(bid) || bid <= currentNomination.current_bid) {
+      toast({
+        title: "Invalid bid",
+        description: "Bid must be higher than current bid.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (bid > currentMember.budget_remaining) {
+      toast({
+        title: "Insufficient budget",
+        description: "You don't have enough credits for this bid.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      const { error } = await supabase
+        .from('draft_nominations')
+        .update({
+          current_bid: bid,
+          leading_member_id: currentMember.id,
+        })
+        .eq('id', currentNomination.id);
+
+      if (error) throw error;
+      setBidAmount('');
+    } catch (error: any) {
+      toast({
+        title: "Error placing bid",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleWinBid = async () => {
+    if (!currentNomination) return;
+
+    try {
+      // Mark nomination as won
+      const { error: nomError } = await supabase
+        .from('draft_nominations')
+        .update({ status: 'won' })
+        .eq('id', currentNomination.id);
+
+      if (nomError) throw nomError;
+
+      // Add to roster
+      const { error: rosterError } = await supabase
+        .from('roster_slots')
+        .insert({
+          league_member_id: currentNomination.leading_member_id,
+          athlete_id: currentNomination.athlete_id,
+          acquired_via: 'draft',
+          purchase_price: currentNomination.current_bid,
+        });
+
+      if (rosterError) throw rosterError;
+
+      // Deduct budget
+      const winner = members.find(m => m.id === currentNomination.leading_member_id);
+      if (winner) {
+        const { error: budgetError } = await supabase
+          .from('league_members')
+          .update({ budget_remaining: winner.budget_remaining - currentNomination.current_bid })
+          .eq('id', winner.id);
+
+        if (budgetError) throw budgetError;
+      }
+
+      setCurrentNomination(null);
+      fetchDraftData();
+    } catch (error: any) {
+      toast({
+        title: "Error finalizing bid",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-12 h-12 bg-gradient-gold rounded-lg flex items-center justify-center mx-auto mb-4 animate-pulse">
+            <Gavel className="w-6 h-6 text-primary-foreground" />
+          </div>
+          <p className="text-muted-foreground">Loading draft room...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const leadingMember = members.find(m => m.id === currentNomination?.leading_member_id);
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Header */}
+      <header className="border-b border-border/50 bg-card/50 backdrop-blur-lg sticky top-0 z-50">
+        <div className="container mx-auto px-6 h-16 flex items-center justify-between">
+          <Link to={`/league/${id}`} className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors">
+            <ArrowLeft className="w-4 h-4" />
+            League Lobby
+          </Link>
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2 text-sm">
+              <DollarSign className="w-4 h-4 text-primary" />
+              <span className="font-medium">{currentMember?.budget_remaining || 0} FC</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="container mx-auto px-6 py-8">
+        <div className="mb-8">
+          <h1 className="font-display text-4xl tracking-wider mb-1">DRAFT ROOM</h1>
+          <p className="text-muted-foreground">{league?.name}</p>
+        </div>
+
+        <div className="grid lg:grid-cols-3 gap-8">
+          {/* Current Nomination */}
+          <div className="lg:col-span-2 space-y-6">
+            {currentNomination ? (
+              <div className="card-elevated rounded-xl p-8 border border-primary/30 animate-pulse-gold">
+                <div className="text-center mb-6">
+                  <div className="text-sm text-primary font-medium mb-2">CURRENT NOMINATION</div>
+                  <h2 className="font-display text-4xl tracking-wider mb-2">
+                    {currentNomination.athletes.name}
+                  </h2>
+                  <p className="text-muted-foreground">
+                    {currentNomination.athletes.team} • {currentNomination.athletes.belt} Belt • {currentNomination.athletes.weight_class}
+                  </p>
+                </div>
+
+                <div className="bg-secondary/50 rounded-xl p-6 mb-6">
+                  <div className="text-center">
+                    <div className="text-sm text-muted-foreground mb-1">Current Bid</div>
+                    <div className="font-display text-5xl text-primary mb-2">
+                      {currentNomination.current_bid} FC
+                    </div>
+                    <div className="text-sm text-muted-foreground">
+                      Leading: <span className="text-foreground font-medium">{leadingMember?.team_name || 'Unknown'}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex gap-4">
+                  <Input
+                    type="number"
+                    placeholder="Your bid"
+                    value={bidAmount}
+                    onChange={(e) => setBidAmount(e.target.value)}
+                    className="bg-secondary border-border text-lg h-12"
+                    min={currentNomination.current_bid + 1}
+                    max={currentMember?.budget_remaining}
+                  />
+                  <Button
+                    variant="gold"
+                    size="lg"
+                    onClick={handleBid}
+                    disabled={!bidAmount || parseInt(bidAmount) <= currentNomination.current_bid}
+                  >
+                    Place Bid
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    onClick={handleWinBid}
+                  >
+                    Close Bidding
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="card-elevated rounded-xl p-8 border border-border/50 text-center">
+                <Gavel className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                <h2 className="font-display text-2xl tracking-wider mb-2">NO ACTIVE NOMINATION</h2>
+                <p className="text-muted-foreground">Select an athlete below to start the bidding.</p>
+              </div>
+            )}
+
+            {/* Available Athletes */}
+            <div className="card-elevated rounded-xl border border-border/50 overflow-hidden">
+              <div className="p-6 border-b border-border/50">
+                <h2 className="font-display text-xl tracking-wide">AVAILABLE ATHLETES</h2>
+              </div>
+              <div className="max-h-96 overflow-y-auto">
+                <div className="divide-y divide-border/50">
+                  {athletes.map((athlete) => (
+                    <div
+                      key={athlete.id}
+                      className="p-4 flex items-center justify-between hover:bg-secondary/30 transition-colors cursor-pointer"
+                      onClick={() => !currentNomination && handleNominate(athlete)}
+                    >
+                      <div>
+                        <div className="font-medium">{athlete.name}</div>
+                        <div className="text-sm text-muted-foreground">
+                          {athlete.team} • {athlete.belt} • {athlete.weight_class}
+                        </div>
+                      </div>
+                      {!currentNomination && (
+                        <Button variant="outline" size="sm">
+                          Nominate
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Members & Budgets */}
+          <div className="card-elevated rounded-xl border border-border/50 overflow-hidden h-fit">
+            <div className="p-6 border-b border-border/50">
+              <div className="flex items-center gap-2">
+                <Users className="w-5 h-5 text-primary" />
+                <h2 className="font-display text-xl tracking-wide">MANAGERS</h2>
+              </div>
+            </div>
+            <div className="divide-y divide-border/50">
+              {members.map((member) => (
+                <div
+                  key={member.id}
+                  className={`p-4 flex items-center justify-between ${member.user_id === user?.id ? 'bg-primary/10' : ''}`}
+                >
+                  <div>
+                    <div className="font-medium">{member.team_name}</div>
+                    {member.user_id === user?.id && (
+                      <div className="text-xs text-primary">You</div>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    <div className="font-display text-lg text-primary">{member.budget_remaining}</div>
+                    <div className="text-xs text-muted-foreground">FC</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export default DraftRoom;

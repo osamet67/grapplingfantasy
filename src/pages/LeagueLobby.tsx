@@ -1,0 +1,349 @@
+import { useEffect, useState } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
+import { supabase } from '@/integrations/supabase/client';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { useToast } from '@/hooks/use-toast';
+import { Trophy, ArrowLeft, Users, Crown, Mail, Copy, Play, Book } from 'lucide-react';
+
+interface League {
+  id: string;
+  name: string;
+  season_type: string;
+  event_arc_description: string | null;
+  status: string;
+  commissioner_id: string;
+}
+
+interface Member {
+  id: string;
+  user_id: string;
+  role: string;
+  team_name: string;
+  budget_remaining: number;
+  profiles: {
+    name: string | null;
+    email: string;
+  };
+}
+
+const LeagueLobby = () => {
+  const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
+  const [league, setLeague] = useState<League | null>(null);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [inviting, setInviting] = useState(false);
+  const navigate = useNavigate();
+  const { toast } = useToast();
+
+  const isCommissioner = league?.commissioner_id === user?.id;
+
+  useEffect(() => {
+    if (id) {
+      fetchLeagueData();
+    }
+  }, [id]);
+
+  const fetchLeagueData = async () => {
+    try {
+      const { data: leagueData, error: leagueError } = await supabase
+        .from('leagues')
+        .select('*')
+        .eq('id', id)
+        .single();
+
+      if (leagueError) throw leagueError;
+      setLeague(leagueData);
+
+      const { data: membersData, error: membersError } = await supabase
+        .from('league_members')
+        .select(`
+          id,
+          user_id,
+          role,
+          team_name,
+          budget_remaining,
+          profiles (
+            name,
+            email
+          )
+        `)
+        .eq('league_id', id);
+
+      if (membersError) throw membersError;
+      setMembers(membersData as Member[]);
+    } catch (error: any) {
+      toast({
+        title: "Error loading league",
+        description: error.message,
+        variant: "destructive",
+      });
+      navigate('/dashboard');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim() || !user || !league) return;
+
+    setInviting(true);
+    try {
+      const { error } = await supabase
+        .from('invitations')
+        .insert({
+          league_id: league.id,
+          email: inviteEmail.trim().toLowerCase(),
+          invited_by_user_id: user.id,
+        });
+
+      if (error) throw error;
+
+      toast({
+        title: "Invitation sent!",
+        description: `Invited ${inviteEmail} to join the league.`,
+      });
+      setInviteEmail('');
+    } catch (error: any) {
+      toast({
+        title: "Error sending invitation",
+        description: error.message,
+        variant: "destructive",
+      });
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const copyInviteLink = () => {
+    const link = `${window.location.origin}/join/${league?.id}`;
+    navigator.clipboard.writeText(link);
+    toast({
+      title: "Link copied!",
+      description: "Share this link with your friends.",
+    });
+  };
+
+  const startDraft = async () => {
+    if (members.length < 4) {
+      toast({
+        title: "Not enough players",
+        description: "You need at least 4 players to start the draft.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      const { error } = await supabase
+        .from('leagues')
+        .update({ status: 'drafting' })
+        .eq('id', league?.id);
+
+      if (error) throw error;
+      navigate(`/draft/${league?.id}`);
+    } catch (error: any) {
+      toast({
+        title: "Error starting draft",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-12 h-12 bg-gradient-gold rounded-lg flex items-center justify-center mx-auto mb-4 animate-pulse">
+            <Trophy className="w-6 h-6 text-primary-foreground" />
+          </div>
+          <p className="text-muted-foreground">Loading league...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!league) return null;
+
+  const getStatusInfo = () => {
+    switch (league.status) {
+      case 'pre_draft':
+        return { label: 'PRE-DRAFT', color: 'bg-blue-500/20 text-blue-400' };
+      case 'drafting':
+        return { label: 'DRAFTING', color: 'bg-primary/20 text-primary' };
+      case 'active':
+        return { label: 'ACTIVE', color: 'bg-green-500/20 text-green-400' };
+      case 'completed':
+        return { label: 'COMPLETED', color: 'bg-muted text-muted-foreground' };
+      default:
+        return { label: league.status, color: 'bg-muted text-muted-foreground' };
+    }
+  };
+
+  const statusInfo = getStatusInfo();
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Header */}
+      <header className="border-b border-border/50 bg-card/50 backdrop-blur-lg sticky top-0 z-50">
+        <div className="container mx-auto px-6 h-16 flex items-center justify-between">
+          <Link to="/dashboard" className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors">
+            <ArrowLeft className="w-4 h-4" />
+            Dashboard
+          </Link>
+          <div className="flex items-center gap-2">
+            <Link to="/rulebook">
+              <Button variant="ghost" size="sm">
+                <Book className="w-4 h-4 mr-2" />
+                Rulebook
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="container mx-auto px-6 py-8">
+        {/* League Header */}
+        <div className="mb-8">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-3 mb-2">
+                <h1 className="font-display text-4xl tracking-wider">{league.name}</h1>
+                <span className={`px-3 py-1 rounded text-xs font-medium ${statusInfo.color}`}>
+                  {statusInfo.label}
+                </span>
+              </div>
+              <p className="text-muted-foreground">
+                {league.season_type === 'full' && 'Full Season'}
+                {league.season_type === 'half' && 'Half Season'}
+                {league.season_type === 'event_arc' && `Event Arc: ${league.event_arc_description || 'Custom'}`}
+              </p>
+            </div>
+            {isCommissioner && league.status === 'pre_draft' && (
+              <Button variant="gold" size="lg" onClick={startDraft}>
+                <Play className="w-4 h-4 mr-2" />
+                Start Draft
+              </Button>
+            )}
+            {league.status === 'drafting' && (
+              <Link to={`/draft/${league.id}`}>
+                <Button variant="gold" size="lg">
+                  <Play className="w-4 h-4 mr-2" />
+                  Join Draft Room
+                </Button>
+              </Link>
+            )}
+          </div>
+        </div>
+
+        <div className="grid lg:grid-cols-3 gap-8">
+          {/* Members List */}
+          <div className="lg:col-span-2">
+            <div className="card-elevated rounded-xl border border-border/50 overflow-hidden">
+              <div className="p-6 border-b border-border/50">
+                <div className="flex items-center gap-2">
+                  <Users className="w-5 h-5 text-primary" />
+                  <h2 className="font-display text-xl tracking-wide">LEAGUE MEMBERS</h2>
+                  <span className="text-muted-foreground text-sm">({members.length}/20)</span>
+                </div>
+              </div>
+              <div className="divide-y divide-border/50">
+                {members.map((member) => (
+                  <div key={member.id} className="p-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-secondary rounded-full flex items-center justify-center">
+                        <span className="text-sm font-medium">
+                          {(member.profiles?.name || member.profiles?.email || '?')[0].toUpperCase()}
+                        </span>
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">{member.team_name}</span>
+                          {member.role === 'commissioner' && (
+                            <Crown className="w-4 h-4 text-primary" />
+                          )}
+                        </div>
+                        <span className="text-sm text-muted-foreground">
+                          {member.profiles?.name || member.profiles?.email}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-medium text-primary">
+                        {member.budget_remaining} FC
+                      </div>
+                      <div className="text-xs text-muted-foreground">Budget</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Invite Panel */}
+          {isCommissioner && league.status === 'pre_draft' && (
+            <div className="space-y-6">
+              <div className="card-elevated rounded-xl p-6 border border-border/50">
+                <div className="flex items-center gap-2 mb-4">
+                  <Mail className="w-5 h-5 text-primary" />
+                  <h2 className="font-display text-xl tracking-wide">INVITE PLAYERS</h2>
+                </div>
+                <form onSubmit={handleInvite} className="space-y-4">
+                  <Input
+                    type="email"
+                    placeholder="friend@email.com"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    className="bg-secondary border-border"
+                  />
+                  <Button
+                    type="submit"
+                    variant="gold"
+                    className="w-full"
+                    disabled={inviting}
+                  >
+                    {inviting ? 'Sending...' : 'Send Invitation'}
+                  </Button>
+                </form>
+                <div className="mt-4 pt-4 border-t border-border/50">
+                  <p className="text-sm text-muted-foreground mb-2">Or share invite link:</p>
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={copyInviteLink}
+                  >
+                    <Copy className="w-4 h-4 mr-2" />
+                    Copy Invite Link
+                  </Button>
+                </div>
+              </div>
+
+              <div className="card-elevated rounded-xl p-6 border border-border/50">
+                <h3 className="font-display text-lg tracking-wide mb-3">DRAFT REQUIREMENTS</h3>
+                <ul className="space-y-2 text-sm">
+                  <li className="flex items-center gap-2">
+                    <div className={`w-2 h-2 rounded-full ${members.length >= 4 ? 'bg-green-500' : 'bg-muted'}`} />
+                    <span className={members.length >= 4 ? 'text-foreground' : 'text-muted-foreground'}>
+                      Minimum 4 players ({members.length}/4)
+                    </span>
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <div className={`w-2 h-2 rounded-full ${members.length <= 20 ? 'bg-green-500' : 'bg-destructive'}`} />
+                    <span className="text-foreground">Maximum 20 players</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export default LeagueLobby;

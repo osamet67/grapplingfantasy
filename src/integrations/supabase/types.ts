@@ -136,6 +136,61 @@ export type Database = {
         }
         Relationships: []
       }
+      free_agency_bids: {
+        Row: {
+          athlete_id: string
+          bid_amount: number
+          created_at: string
+          expires_at: string
+          id: string
+          league_id: string
+          member_id: string
+          status: string
+        }
+        Insert: {
+          athlete_id: string
+          bid_amount: number
+          created_at?: string
+          expires_at?: string
+          id?: string
+          league_id: string
+          member_id: string
+          status?: string
+        }
+        Update: {
+          athlete_id?: string
+          bid_amount?: number
+          created_at?: string
+          expires_at?: string
+          id?: string
+          league_id?: string
+          member_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "free_agency_bids_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "free_agency_bids_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "free_agency_bids_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "league_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invitations: {
         Row: {
           created_at: string
@@ -498,6 +553,149 @@ export type Database = {
             columns: ["league_id"]
             isOneToOne: false
             referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trade_athletes: {
+        Row: {
+          athlete_id: string
+          created_at: string
+          from_member_id: string
+          id: string
+          trade_proposal_id: string
+        }
+        Insert: {
+          athlete_id: string
+          created_at?: string
+          from_member_id: string
+          id?: string
+          trade_proposal_id: string
+        }
+        Update: {
+          athlete_id?: string
+          created_at?: string
+          from_member_id?: string
+          id?: string
+          trade_proposal_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trade_athletes_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trade_athletes_from_member_id_fkey"
+            columns: ["from_member_id"]
+            isOneToOne: false
+            referencedRelation: "league_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trade_athletes_trade_proposal_id_fkey"
+            columns: ["trade_proposal_id"]
+            isOneToOne: false
+            referencedRelation: "trade_proposals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trade_proposals: {
+        Row: {
+          created_at: string
+          credits_from_proposer: number
+          credits_from_target: number
+          expires_at: string
+          id: string
+          league_id: string
+          proposer_member_id: string
+          status: string
+          target_member_id: string
+        }
+        Insert: {
+          created_at?: string
+          credits_from_proposer?: number
+          credits_from_target?: number
+          expires_at?: string
+          id?: string
+          league_id: string
+          proposer_member_id: string
+          status?: string
+          target_member_id: string
+        }
+        Update: {
+          created_at?: string
+          credits_from_proposer?: number
+          credits_from_target?: number
+          expires_at?: string
+          id?: string
+          league_id?: string
+          proposer_member_id?: string
+          status?: string
+          target_member_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trade_proposals_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trade_proposals_proposer_member_id_fkey"
+            columns: ["proposer_member_id"]
+            isOneToOne: false
+            referencedRelation: "league_members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trade_proposals_target_member_id_fkey"
+            columns: ["target_member_id"]
+            isOneToOne: false
+            referencedRelation: "league_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trade_votes: {
+        Row: {
+          created_at: string
+          id: string
+          trade_proposal_id: string
+          vote: boolean
+          voter_member_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          trade_proposal_id: string
+          vote: boolean
+          voter_member_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          trade_proposal_id?: string
+          vote?: boolean
+          voter_member_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trade_votes_trade_proposal_id_fkey"
+            columns: ["trade_proposal_id"]
+            isOneToOne: false
+            referencedRelation: "trade_proposals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trade_votes_voter_member_id_fkey"
+            columns: ["voter_member_id"]
+            isOneToOne: false
+            referencedRelation: "league_members"
             referencedColumns: ["id"]
           },
         ]

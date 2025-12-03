@@ -5,7 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { Trophy, ArrowLeft, Users, Crown, Mail, Copy, Play, Book } from 'lucide-react';
+import { Trophy, ArrowLeft, Users, Crown, Mail, Copy, Play, Book, UserPlus, ArrowLeftRight } from 'lucide-react';
 
 interface League {
   id: string;
@@ -201,6 +201,18 @@ const LeagueLobby = () => {
               <Button variant="ghost" size="sm">
                 <Trophy className="w-4 h-4 mr-2" />
                 Standings
+              </Button>
+            </Link>
+            <Link to={`/league/${id}/free-agency`}>
+              <Button variant="ghost" size="sm">
+                <UserPlus className="w-4 h-4 mr-2" />
+                Free Agency
+              </Button>
+            </Link>
+            <Link to={`/league/${id}/trades`}>
+              <Button variant="ghost" size="sm">
+                <ArrowLeftRight className="w-4 h-4 mr-2" />
+                Trades
               </Button>
             </Link>
             <Link to="/rulebook">

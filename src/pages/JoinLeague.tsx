@@ -13,6 +13,7 @@ interface League {
   season_type: string;
   event_arc_description: string | null;
   status: string;
+  commissioner_id: string;
 }
 
 const JoinLeague = () => {
@@ -29,6 +30,8 @@ const JoinLeague = () => {
   const [alreadyMember, setAlreadyMember] = useState(false);
   const [memberCount, setMemberCount] = useState(0);
   const [invitedEmail, setInvitedEmail] = useState<string | null>(null);
+  const [hasValidInvitation, setHasValidInvitation] = useState(false);
+  const [isCommissioner, setIsCommissioner] = useState(false);
   
   const token = searchParams.get('token');
 
@@ -43,7 +46,7 @@ const JoinLeague = () => {
       // Fetch league (public query now)
       const { data: leagueData, error: leagueError } = await supabase
         .from('leagues')
-        .select('id, name, season_type, event_arc_description, status')
+        .select('id, name, season_type, event_arc_description, status, commissioner_id')
         .eq('id', id)
         .maybeSingle();
 
@@ -64,8 +67,14 @@ const JoinLeague = () => {
         }
       }
 
-      // Check if user is already a member (only if authenticated)
+      // Check if user is already a member and has valid invitation (only if authenticated)
       if (user) {
+        // Check if user is commissioner
+        if (leagueData.commissioner_id === user.id) {
+          setIsCommissioner(true);
+          setHasValidInvitation(true); // Commissioner can always join their own league
+        }
+
         const { data: memberData } = await supabase
           .from('league_members')
           .select('id')
@@ -77,13 +86,32 @@ const JoinLeague = () => {
           setAlreadyMember(true);
         }
 
-        // Get member count (only visible to authenticated users due to RLS)
-        const { count } = await supabase
-          .from('league_members')
-          .select('*', { count: 'exact', head: true })
-          .eq('league_id', id);
-        
-        setMemberCount(count || 0);
+        // Check if user has a valid invitation (by email match)
+        const { data: profileData } = await supabase
+          .from('profiles')
+          .select('email')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        if (profileData?.email) {
+          const { data: invitationData } = await supabase
+            .from('invitations')
+            .select('id')
+            .eq('league_id', id)
+            .eq('email', profileData.email)
+            .eq('status', 'pending')
+            .gt('expires_at', new Date().toISOString())
+            .maybeSingle();
+
+          if (invitationData) {
+            setHasValidInvitation(true);
+          }
+        }
+
+        // Get member count using the public function
+        const { data: countsData } = await supabase.rpc('get_league_member_counts');
+        const leagueCount = countsData?.find((c: { league_id: string; member_count: number }) => c.league_id === id);
+        setMemberCount(leagueCount?.member_count || 0);
       }
     } catch (error: any) {
       console.error('Error fetching league:', error);
@@ -315,6 +343,29 @@ const JoinLeague = () => {
           <h1 className="font-display text-2xl mb-2">League Already Started</h1>
           <p className="text-muted-foreground mb-6">
             {league.name} has already started and is no longer accepting new members.
+          </p>
+          <Link to="/dashboard">
+            <Button variant="outline">
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Go to Dashboard
+            </Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  // No valid invitation
+  if (!hasValidInvitation) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center max-w-md mx-auto px-6">
+          <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
+            <Users className="w-8 h-8 text-muted-foreground" />
+          </div>
+          <h1 className="font-display text-2xl mb-2">Invitation Required</h1>
+          <p className="text-muted-foreground mb-6">
+            You need an invitation to join {league.name}. Contact the league commissioner to request access.
           </p>
           <Link to="/dashboard">
             <Button variant="outline">

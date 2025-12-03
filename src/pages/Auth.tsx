@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,7 +24,10 @@ const Auth = () => {
   
   const { signIn, signUp } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { toast } = useToast();
+  
+  const redirectTo = searchParams.get('redirect') || '/dashboard';
 
   const validateForm = () => {
     try {
@@ -68,7 +71,7 @@ const Auth = () => {
             variant: "destructive",
           });
         } else {
-          navigate('/dashboard');
+          navigate(redirectTo);
         }
       } else {
         const { error } = await signUp(email, password, name);
@@ -91,7 +94,7 @@ const Auth = () => {
             title: "Account created!",
             description: "Welcome to Fantasy BJJ. You can now sign in.",
           });
-          navigate('/dashboard');
+          navigate(redirectTo);
         }
       }
     } finally {

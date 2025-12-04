@@ -52,8 +52,12 @@ const DraftRoom = () => {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const { toast } = useToast();
+  
+  // Hook must be called at top level, before any conditional returns
+  const countdown = useDraftCountdown(currentNomination?.expires_at || null);
 
   const currentMember = members.find(m => m.user_id === user?.id);
+  const isCommissioner = league?.commissioner_id === user?.id;
   const filteredAthletes = athletes.filter((athlete) => {
     if (!athleteSearch.trim()) return true;
     const search = athleteSearch.toLowerCase();
@@ -340,8 +344,6 @@ const DraftRoom = () => {
   }
 
   const leadingMember = members.find(m => m.id === currentNomination?.leading_member_id);
-  const isCommissioner = league?.commissioner_id === user?.id;
-  const countdown = useDraftCountdown(currentNomination?.expires_at || null);
 
   const handleExtendTime = async () => {
     if (!currentNomination || !isCommissioner) return;

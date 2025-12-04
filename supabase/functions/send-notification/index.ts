@@ -162,21 +162,38 @@ const handler = async (req: Request): Promise<Response> => {
     `;
 
     // Send emails to all recipients
-    const emailPromises = recipients.map((recipient) =>
-      resend.emails.send({
-        from: "Fantasy BJJ <noreply@grapplingleague.info>",
-        to: [recipient.email],
-        subject,
-        html: fullHtml,
-      })
-    );
+    let successful = 0;
+    let failed = 0;
+    const errors: string[] = [];
 
-    const results = await Promise.allSettled(emailPromises);
-    const successful = results.filter((r) => r.status === "fulfilled").length;
-    const failed = results.filter((r) => r.status === "rejected").length;
+    for (const recipient of recipients) {
+      try {
+        const { data, error } = await resend.emails.send({
+          from: "Fantasy BJJ <noreply@grapplingleague.info>",
+          to: [recipient.email],
+          subject,
+          html: fullHtml,
+        });
+
+        if (error) {
+          console.error(`Failed to send to ${recipient.email}:`, error);
+          errors.push(`${recipient.email}: ${error.message}`);
+          failed++;
+        } else {
+          console.log(`Sent to ${recipient.email}, id: ${data?.id}`);
+          successful++;
+        }
+      } catch (err: any) {
+        console.error(`Exception sending to ${recipient.email}:`, err);
+        errors.push(`${recipient.email}: ${err.message}`);
+        failed++;
+      }
+    }
 
     console.log(`Sent ${successful} emails, ${failed} failed`);
-
+    if (errors.length > 0) {
+      console.log(`Errors: ${errors.join(', ')}`);
+    }
     return new Response(
       JSON.stringify({ sent: successful, failed, total: recipients.length }),
       {

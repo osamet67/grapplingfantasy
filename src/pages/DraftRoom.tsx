@@ -176,7 +176,13 @@ const DraftRoom = () => {
     }
 
     try {
-      const { error } = await supabase
+      console.log('Attempting insert with:', {
+        league_id: id,
+        nominated_by_member_id: currentMember.id,
+        athlete_id: athlete.id,
+      });
+      
+      const { data, error } = await supabase
         .from('draft_nominations')
         .insert({
           league_id: id,
@@ -184,9 +190,17 @@ const DraftRoom = () => {
           athlete_id: athlete.id,
           current_bid: 1,
           leading_member_id: currentMember.id,
-        });
+        })
+        .select();
 
-      if (error) throw error;
+      console.log('Insert result:', { data, error });
+
+      if (error) {
+        console.error('Insert error:', error);
+        throw error;
+      }
+      
+      toast({ title: "Success", description: `Nominated ${athlete.name}` });
       setBidAmount('');
 
       // Send notification in background
@@ -203,6 +217,7 @@ const DraftRoom = () => {
         },
       }).catch(console.error);
     } catch (error: any) {
+      console.error('Caught error:', error);
       toast({
         title: "Error nominating athlete",
         description: error.message,

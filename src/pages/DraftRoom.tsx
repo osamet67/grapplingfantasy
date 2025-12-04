@@ -153,7 +153,20 @@ const DraftRoom = () => {
   };
 
   const handleNominate = async (athlete: Athlete) => {
-    if (!currentMember || currentNomination || !user) return;
+    console.log('Nominate clicked:', { currentMember, currentNomination, user: user?.id, athlete: athlete.name });
+    
+    if (!currentMember) {
+      toast({ title: "Error", description: "You're not a member of this league", variant: "destructive" });
+      return;
+    }
+    if (currentNomination) {
+      toast({ title: "Error", description: "There's already an active nomination", variant: "destructive" });
+      return;
+    }
+    if (!user) {
+      toast({ title: "Error", description: "You must be logged in", variant: "destructive" });
+      return;
+    }
 
     try {
       const { error } = await supabase

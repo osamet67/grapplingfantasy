@@ -54,6 +54,7 @@ export type Database = {
           leading_member_id: string | null
           league_id: string
           nominated_by_member_id: string
+          one_hour_warning_sent: boolean
           status: Database["public"]["Enums"]["nomination_status"]
           updated_at: string
         }
@@ -66,6 +67,7 @@ export type Database = {
           leading_member_id?: string | null
           league_id: string
           nominated_by_member_id: string
+          one_hour_warning_sent?: boolean
           status?: Database["public"]["Enums"]["nomination_status"]
           updated_at?: string
         }
@@ -78,6 +80,7 @@ export type Database = {
           leading_member_id?: string | null
           league_id?: string
           nominated_by_member_id?: string
+          one_hour_warning_sent?: boolean
           status?: Database["public"]["Enums"]["nomination_status"]
           updated_at?: string
         }

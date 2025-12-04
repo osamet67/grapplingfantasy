@@ -171,6 +171,16 @@ const LeagueLobby = () => {
         .eq('id', league?.id);
 
       if (error) throw error;
+
+      // Send notification to league members (don't block navigation)
+      supabase.functions.invoke('send-notification', {
+        body: {
+          type: 'draft_started',
+          league_id: league?.id,
+          exclude_user_id: user?.id,
+        },
+      }).catch(console.error);
+
       navigate(`/draft/${league?.id}`);
     } catch (error: any) {
       toast({
@@ -490,7 +500,7 @@ const LeagueLobby = () => {
             </div>
 
             {/* Comments Section */}
-            <LeagueComments leagueId={id!} currentMemberId={currentUserMember?.id} />
+            <LeagueComments leagueId={id!} currentMemberId={currentUserMember?.id} currentMemberTeamName={currentUserMember?.team_name} />
           </div>
           </div>
 

@@ -345,12 +345,12 @@ const DraftRoom = () => {
 
   const leadingMember = members.find(m => m.id === currentNomination?.leading_member_id);
 
-  const handleExtendTime = async () => {
+  const handleExtendTime = async (hours: number) => {
     if (!currentNomination || !isCommissioner) return;
 
     try {
       const currentExpiry = new Date(currentNomination.expires_at || Date.now());
-      const newExpiry = new Date(currentExpiry.getTime() + 6 * 60 * 60 * 1000).toISOString();
+      const newExpiry = new Date(currentExpiry.getTime() + hours * 60 * 60 * 1000).toISOString();
       
       const { error } = await supabase
         .from('draft_nominations')
@@ -359,7 +359,7 @@ const DraftRoom = () => {
 
       if (error) throw error;
       
-      toast({ title: "Time Extended", description: "Added 6 hours to the bidding window." });
+      toast({ title: "Time Extended", description: `Added ${hours} hour${hours > 1 ? 's' : ''} to the bidding window.` });
       fetchDraftData();
     } catch (error: any) {
       toast({
@@ -429,15 +429,26 @@ const DraftRoom = () => {
                         {formatCountdown(countdown)}
                       </div>
                       {isCommissioner && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={handleExtendTime}
-                          className="mt-2 text-xs"
-                        >
-                          <Plus className="w-3 h-3 mr-1" />
-                          Extend 6 Hours
-                        </Button>
+                        <div className="flex gap-2 mt-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleExtendTime(1)}
+                            className="text-xs"
+                          >
+                            <Plus className="w-3 h-3 mr-1" />
+                            +1 Hour
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleExtendTime(6)}
+                            className="text-xs"
+                          >
+                            <Plus className="w-3 h-3 mr-1" />
+                            +6 Hours
+                          </Button>
+                        </div>
                       )}
                     </div>
                   </div>

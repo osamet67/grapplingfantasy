@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { Trophy, ArrowLeft, Users, Crown, Mail, Copy, Play, Book, UserPlus, ArrowLeftRight, Pencil, X, Check, UserMinus } from 'lucide-react';
+import { LeagueComments } from '@/components/LeagueComments';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -486,8 +487,11 @@ const LeagueLobby = () => {
                     </div>
                   );
                 })}
-              </div>
             </div>
+
+            {/* Comments Section */}
+            <LeagueComments leagueId={id!} currentMemberId={currentUserMember?.id} />
+          </div>
           </div>
 
           {/* Invite Panel */}

@@ -5,7 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { Trophy, ArrowLeft, Gavel, Users, DollarSign, Search, Clock, Plus } from 'lucide-react';
+import { Trophy, ArrowLeft, Gavel, Users, DollarSign, Search, Clock, Plus, Hand } from 'lucide-react';
 import { useDraftCountdown, formatCountdown } from '@/hooks/useDraftCountdown';
 
 interface League {
@@ -39,6 +39,7 @@ interface Nomination {
   athlete_id: string;
   current_bid: number;
   leading_member_id: string | null;
+  nominated_by_member_id: string;
   status: string;
   expires_at: string | null;
   athletes: Athlete;
@@ -55,6 +56,7 @@ const DraftRoom = () => {
   const [athleteSearch, setAthleteSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [rosterCounts, setRosterCounts] = useState<RosterCount>({});
+  const [lastNominatorId, setLastNominatorId] = useState<string | null>(null);
   const navigate = useNavigate();
   const { toast } = useToast();
   
@@ -139,6 +141,7 @@ const DraftRoom = () => {
           athlete_id,
           current_bid,
           leading_member_id,
+          nominated_by_member_id,
           status,
           expires_at,
           athletes (id, name, team, belt, weight_class)
@@ -148,6 +151,18 @@ const DraftRoom = () => {
         .maybeSingle();
 
       setCurrentNomination(nominationData as Nomination | null);
+
+      // Fetch last completed nomination to determine next turn
+      const { data: lastNomination } = await supabase
+        .from('draft_nominations')
+        .select('nominated_by_member_id')
+        .eq('league_id', id)
+        .eq('status', 'won')
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      setLastNominatorId(lastNomination?.nominated_by_member_id || null);
     } catch (error: any) {
       toast({
         title: "Error loading draft",
@@ -430,6 +445,31 @@ const DraftRoom = () => {
 
   const leadingMember = members.find(m => m.id === currentNomination?.leading_member_id);
 
+  // Calculate whose turn it is to nominate
+  const getNextNominator = () => {
+    // Filter to members who haven't filled their roster
+    const eligibleMembers = members.filter(m => (rosterCounts[m.id] || 0) < MAX_ROSTER_SIZE);
+    if (eligibleMembers.length === 0) return null;
+    
+    if (!lastNominatorId) {
+      // First nomination goes to first member (commissioner typically)
+      return eligibleMembers[0];
+    }
+    
+    // Find the index of the last nominator
+    const lastIndex = eligibleMembers.findIndex(m => m.id === lastNominatorId);
+    if (lastIndex === -1) {
+      return eligibleMembers[0];
+    }
+    
+    // Next person in rotation
+    const nextIndex = (lastIndex + 1) % eligibleMembers.length;
+    return eligibleMembers[nextIndex];
+  };
+
+  const nextNominator = !currentNomination ? getNextNominator() : null;
+  const isMyTurn = nextNominator?.user_id === user?.id;
+
   const handleExtendTime = async (hours: number) => {
     if (!currentNomination || !isCommissioner) return;
 
@@ -567,10 +607,29 @@ const DraftRoom = () => {
                 </div>
               </div>
             ) : (
-              <div className="card-elevated rounded-xl p-8 border border-border/50 text-center">
-                <Gavel className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                <h2 className="font-display text-2xl tracking-wider mb-2">NO ACTIVE NOMINATION</h2>
-                <p className="text-muted-foreground">Select an athlete below to start the bidding.</p>
+              <div className={`card-elevated rounded-xl p-8 border text-center ${isMyTurn ? 'border-primary bg-primary/5 animate-pulse-gold' : 'border-border/50'}`}>
+                {nextNominator ? (
+                  <>
+                    <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 ${isMyTurn ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}>
+                      <Hand className="w-8 h-8" />
+                    </div>
+                    <div className="text-sm text-muted-foreground mb-2">NEXT TO NOMINATE</div>
+                    <h2 className="font-display text-3xl tracking-wider mb-2">
+                      {isMyTurn ? "YOUR TURN!" : nextNominator.team_name}
+                    </h2>
+                    {isMyTurn ? (
+                      <p className="text-primary font-medium">Select an athlete below to nominate</p>
+                    ) : (
+                      <p className="text-muted-foreground">Waiting for {nextNominator.team_name} to nominate...</p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <Gavel className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                    <h2 className="font-display text-2xl tracking-wider mb-2">DRAFT COMPLETE</h2>
+                    <p className="text-muted-foreground">All teams have full rosters.</p>
+                  </>
+                )}
               </div>
             )}
 
@@ -635,23 +694,33 @@ const DraftRoom = () => {
               {members.map((member) => {
                 const drafted = rosterCounts[member.id] || 0;
                 const isFull = drafted >= MAX_ROSTER_SIZE;
+                const isNextNominator = !currentNomination && nextNominator?.id === member.id;
                 
                 return (
                   <div
                     key={member.id}
-                    className={`p-4 flex items-center justify-between ${member.user_id === user?.id ? 'bg-primary/10' : ''} ${isFull ? 'opacity-50' : ''}`}
+                    className={`p-4 flex items-center justify-between transition-all ${
+                      member.user_id === user?.id ? 'bg-primary/10' : ''
+                    } ${isFull ? 'opacity-50' : ''} ${
+                      isNextNominator ? 'ring-2 ring-primary ring-inset bg-primary/5' : ''
+                    }`}
                   >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">{member.team_name}</span>
-                        <span className="text-sm text-muted-foreground">
-                          ({drafted}/{MAX_ROSTER_SIZE})
-                        </span>
-                        {isFull && <span className="text-xs text-green-500">• Full</span>}
-                      </div>
-                      {member.user_id === user?.id && (
-                        <div className="text-xs text-primary">You</div>
+                    <div className="flex items-center gap-2">
+                      {isNextNominator && (
+                        <Hand className="w-4 h-4 text-primary animate-bounce" />
                       )}
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">{member.team_name}</span>
+                          <span className="text-sm text-muted-foreground">
+                            ({drafted}/{MAX_ROSTER_SIZE})
+                          </span>
+                          {isFull && <span className="text-xs text-green-500">• Full</span>}
+                        </div>
+                        {member.user_id === user?.id && (
+                          <div className="text-xs text-primary">You</div>
+                        )}
+                      </div>
                     </div>
                     <div className="text-right">
                       <div className="font-display text-lg text-primary">{member.budget_remaining}</div>

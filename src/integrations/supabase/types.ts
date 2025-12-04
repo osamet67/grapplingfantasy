@@ -239,6 +239,30 @@ export type Database = {
           },
         ]
       }
+      league_comments: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          league_id: string
+          member_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          league_id: string
+          member_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          league_id?: string
+          member_id?: string
+        }
+        Relationships: []
+      }
       league_members: {
         Row: {
           budget_remaining: number

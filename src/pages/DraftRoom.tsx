@@ -30,6 +30,10 @@ interface Member {
   budget_remaining: number;
 }
 
+interface RosterCount {
+  [memberId: string]: number;
+}
+
 interface Nomination {
   id: string;
   athlete_id: string;
@@ -50,11 +54,14 @@ const DraftRoom = () => {
   const [bidAmount, setBidAmount] = useState('');
   const [athleteSearch, setAthleteSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [rosterCounts, setRosterCounts] = useState<RosterCount>({});
   const navigate = useNavigate();
   const { toast } = useToast();
   
   // Hook must be called at top level, before any conditional returns
   const countdown = useDraftCountdown(currentNomination?.expires_at || null);
+  
+  const MAX_ROSTER_SIZE = 6; // 5 active + 1 reserve
 
   const currentMember = members.find(m => m.user_id === user?.id);
   const isCommissioner = league?.commissioner_id === user?.id;
@@ -75,6 +82,13 @@ const DraftRoom = () => {
       setupRealtimeSubscription();
     }
   }, [id]);
+
+  // Auto-close bidding when timer expires
+  useEffect(() => {
+    if (countdown.isExpired && currentNomination && currentNomination.leading_member_id) {
+      handleAutoCloseBid();
+    }
+  }, [countdown.isExpired, currentNomination?.id]);
 
   const fetchDraftData = async () => {
     try {
@@ -103,6 +117,20 @@ const DraftRoom = () => {
 
       if (membersError) throw membersError;
       setMembers(membersData);
+
+      // Fetch roster counts for each member
+      const { data: rosterData } = await supabase
+        .from('roster_slots')
+        .select('league_member_id')
+        .in('league_member_id', membersData.map(m => m.id));
+
+      if (rosterData) {
+        const counts: RosterCount = {};
+        rosterData.forEach(slot => {
+          counts[slot.league_member_id] = (counts[slot.league_member_id] || 0) + 1;
+        });
+        setRosterCounts(counts);
+      }
 
       const { data: nominationData } = await supabase
         .from('draft_nominations')
@@ -330,6 +358,63 @@ const DraftRoom = () => {
     }
   };
 
+  const handleAutoCloseBid = async () => {
+    if (!currentNomination || !currentNomination.leading_member_id) return;
+
+    // Check if all teams are full
+    const allTeamsFull = members.every(m => (rosterCounts[m.id] || 0) >= MAX_ROSTER_SIZE);
+    
+    if (allTeamsFull) {
+      toast({ 
+        title: "Draft Complete", 
+        description: "All teams have full rosters." 
+      });
+      return;
+    }
+
+    try {
+      // Mark nomination as won
+      const { error: nomError } = await supabase
+        .from('draft_nominations')
+        .update({ status: 'won' })
+        .eq('id', currentNomination.id)
+        .eq('status', 'active'); // Only update if still active (prevents race condition)
+
+      if (nomError) throw nomError;
+
+      // Add to roster
+      const { error: rosterError } = await supabase
+        .from('roster_slots')
+        .insert({
+          league_member_id: currentNomination.leading_member_id,
+          athlete_id: currentNomination.athlete_id,
+          acquired_via: 'draft',
+          purchase_price: currentNomination.current_bid,
+        });
+
+      if (rosterError) throw rosterError;
+
+      // Deduct budget
+      const winner = members.find(m => m.id === currentNomination.leading_member_id);
+      if (winner) {
+        await supabase
+          .from('league_members')
+          .update({ budget_remaining: winner.budget_remaining - currentNomination.current_bid })
+          .eq('id', winner.id);
+      }
+
+      toast({ 
+        title: "Bidding Closed", 
+        description: `${currentNomination.athletes.name} awarded to ${winner?.team_name || 'winning team'}!` 
+      });
+
+      setCurrentNomination(null);
+      fetchDraftData();
+    } catch (error: any) {
+      console.error('Auto-close error:', error);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -547,23 +632,33 @@ const DraftRoom = () => {
               </div>
             </div>
             <div className="divide-y divide-border/50">
-              {members.map((member) => (
-                <div
-                  key={member.id}
-                  className={`p-4 flex items-center justify-between ${member.user_id === user?.id ? 'bg-primary/10' : ''}`}
-                >
-                  <div>
-                    <div className="font-medium">{member.team_name}</div>
-                    {member.user_id === user?.id && (
-                      <div className="text-xs text-primary">You</div>
-                    )}
+              {members.map((member) => {
+                const drafted = rosterCounts[member.id] || 0;
+                const openSpots = MAX_ROSTER_SIZE - drafted;
+                const isFull = openSpots <= 0;
+                
+                return (
+                  <div
+                    key={member.id}
+                    className={`p-4 flex items-center justify-between ${member.user_id === user?.id ? 'bg-primary/10' : ''} ${isFull ? 'opacity-50' : ''}`}
+                  >
+                    <div>
+                      <div className="font-medium">{member.team_name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {drafted}/{MAX_ROSTER_SIZE} drafted
+                        {isFull && <span className="text-green-500 ml-1">• Full</span>}
+                      </div>
+                      {member.user_id === user?.id && (
+                        <div className="text-xs text-primary">You</div>
+                      )}
+                    </div>
+                    <div className="text-right">
+                      <div className="font-display text-lg text-primary">{member.budget_remaining}</div>
+                      <div className="text-xs text-muted-foreground">FC</div>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <div className="font-display text-lg text-primary">{member.budget_remaining}</div>
-                    <div className="text-xs text-muted-foreground">FC</div>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

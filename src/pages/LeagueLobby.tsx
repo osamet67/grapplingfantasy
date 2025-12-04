@@ -39,6 +39,10 @@ interface Member {
   };
 }
 
+interface RosterCount {
+  [memberId: string]: number;
+}
+
 const LeagueLobby = () => {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
@@ -52,8 +56,11 @@ const LeagueLobby = () => {
   const [editingProfileName, setEditingProfileName] = useState(false);
   const [newProfileName, setNewProfileName] = useState('');
   const [memberToKick, setMemberToKick] = useState<Member | null>(null);
+  const [rosterCounts, setRosterCounts] = useState<RosterCount>({});
   const navigate = useNavigate();
   const { toast } = useToast();
+
+  const MAX_ROSTER_SIZE = 6; // 5 active + 1 reserve
 
   const isCommissioner = league?.commissioner_id === user?.id;
   const currentUserMember = members.find(m => m.user_id === user?.id);
@@ -92,6 +99,22 @@ const LeagueLobby = () => {
 
       if (membersError) throw membersError;
       setMembers(membersData as Member[]);
+
+      // Fetch roster counts for each member
+      if (membersData.length > 0) {
+        const { data: rosterData } = await supabase
+          .from('roster_slots')
+          .select('league_member_id')
+          .in('league_member_id', membersData.map(m => m.id));
+
+        if (rosterData) {
+          const counts: RosterCount = {};
+          rosterData.forEach(slot => {
+            counts[slot.league_member_id] = (counts[slot.league_member_id] || 0) + 1;
+          });
+          setRosterCounts(counts);
+        }
+      }
     } catch (error: any) {
       toast({
         title: "Error loading league",
@@ -382,9 +405,11 @@ const LeagueLobby = () => {
                 </div>
               </div>
               <div className="divide-y divide-border/50">
-                {members.map((member) => {
+              {members.map((member) => {
                   const isOwnMember = member.user_id === user?.id;
                   const canKick = isCommissioner && league.status === 'pre_draft' && !isOwnMember;
+                  const drafted = rosterCounts[member.id] || 0;
+                  const openSpots = MAX_ROSTER_SIZE - drafted;
                   
                   return (
                     <div key={member.id} className="p-4 flex items-center justify-between">
@@ -481,7 +506,9 @@ const LeagueLobby = () => {
                           <div className="text-sm font-medium text-primary">
                             {member.budget_remaining} FC
                           </div>
-                          <div className="text-xs text-muted-foreground">Budget</div>
+                          <div className="text-xs text-muted-foreground">
+                            {drafted}/{MAX_ROSTER_SIZE} athletes
+                          </div>
                         </div>
                         {canKick && (
                           <Button 

@@ -5,7 +5,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { Trophy, ArrowLeft, Users, Crown, Mail, Copy, Play, Book, UserPlus, ArrowLeftRight, Pencil, X, Check, UserMinus } from 'lucide-react';
+import { Trophy, ArrowLeft, Users, Crown, Mail, Copy, Play, Book, UserPlus, ArrowLeftRight, Pencil, X, Check, UserMinus, ChevronDown, ChevronRight } from 'lucide-react';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { LeagueComments } from '@/components/LeagueComments';
 import {
   AlertDialog,
@@ -39,8 +40,16 @@ interface Member {
   };
 }
 
-interface RosterCount {
-  [memberId: string]: number;
+interface RosterSlot {
+  league_member_id: string;
+  athletes: {
+    id: string;
+    name: string;
+  };
+}
+
+interface MemberRoster {
+  [memberId: string]: { id: string; name: string }[];
 }
 
 const LeagueLobby = () => {
@@ -56,7 +65,8 @@ const LeagueLobby = () => {
   const [editingProfileName, setEditingProfileName] = useState(false);
   const [newProfileName, setNewProfileName] = useState('');
   const [memberToKick, setMemberToKick] = useState<Member | null>(null);
-  const [rosterCounts, setRosterCounts] = useState<RosterCount>({});
+  const [memberRosters, setMemberRosters] = useState<MemberRoster>({});
+  const [expandedMembers, setExpandedMembers] = useState<Set<string>>(new Set());
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -100,19 +110,22 @@ const LeagueLobby = () => {
       if (membersError) throw membersError;
       setMembers(membersData as Member[]);
 
-      // Fetch roster counts for each member
+      // Fetch roster slots with athlete names for each member
       if (membersData.length > 0) {
         const { data: rosterData } = await supabase
           .from('roster_slots')
-          .select('league_member_id')
+          .select('league_member_id, athletes(id, name)')
           .in('league_member_id', membersData.map(m => m.id));
 
         if (rosterData) {
-          const counts: RosterCount = {};
-          rosterData.forEach(slot => {
-            counts[slot.league_member_id] = (counts[slot.league_member_id] || 0) + 1;
+          const rosters: MemberRoster = {};
+          (rosterData as RosterSlot[]).forEach(slot => {
+            if (!rosters[slot.league_member_id]) {
+              rosters[slot.league_member_id] = [];
+            }
+            rosters[slot.league_member_id].push(slot.athletes);
           });
-          setRosterCounts(counts);
+          setMemberRosters(rosters);
         }
       }
     } catch (error: any) {
@@ -404,123 +417,158 @@ const LeagueLobby = () => {
                   <span className="text-muted-foreground text-sm">({members.length}/20)</span>
                 </div>
               </div>
-              <div className="divide-y divide-border/50">
+              <div>
               {members.map((member) => {
                   const isOwnMember = member.user_id === user?.id;
                   const canKick = isCommissioner && league.status === 'pre_draft' && !isOwnMember;
-                  const drafted = rosterCounts[member.id] || 0;
-                  const openSpots = MAX_ROSTER_SIZE - drafted;
+                  const roster = memberRosters[member.id] || [];
+                  const drafted = roster.length;
+                  const isExpanded = expandedMembers.has(member.id);
                   
                   return (
-                    <div key={member.id} className="p-4 flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-secondary rounded-full flex items-center justify-center">
-                          <span className="text-sm font-medium">
-                            {(member.profiles?.name || member.profiles?.email || '?')[0].toUpperCase()}
-                          </span>
-                        </div>
-                        <div>
-                          {editingTeamId === member.id ? (
-                            <div className="flex items-center gap-2">
-                              <Input
-                                value={editingTeamName}
-                                onChange={(e) => setEditingTeamName(e.target.value)}
-                                className="h-7 w-40 bg-secondary"
-                                autoFocus
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') handleUpdateTeamName(member.id);
-                                  if (e.key === 'Escape') setEditingTeamId(null);
-                                }}
-                              />
-                              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleUpdateTeamName(member.id)}>
-                                <Check className="w-4 h-4 text-green-500" />
-                              </Button>
-                              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditingTeamId(null)}>
-                                <X className="w-4 h-4" />
-                              </Button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium">{member.team_name}</span>
-                              {member.role === 'commissioner' && (
-                                <Crown className="w-4 h-4 text-primary" />
-                              )}
-                              {isOwnMember && (
+                    <div key={member.id} className="border-b border-border/50 last:border-b-0">
+                      <div className="p-4 flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 bg-secondary rounded-full flex items-center justify-center">
+                            <span className="text-sm font-medium">
+                              {(member.profiles?.name || member.profiles?.email || '?')[0].toUpperCase()}
+                            </span>
+                          </div>
+                          <div>
+                            {editingTeamId === member.id ? (
+                              <div className="flex items-center gap-2">
+                                <Input
+                                  value={editingTeamName}
+                                  onChange={(e) => setEditingTeamName(e.target.value)}
+                                  className="h-7 w-40 bg-secondary"
+                                  autoFocus
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleUpdateTeamName(member.id);
+                                    if (e.key === 'Escape') setEditingTeamId(null);
+                                  }}
+                                />
+                                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => handleUpdateTeamName(member.id)}>
+                                  <Check className="w-4 h-4 text-green-500" />
+                                </Button>
+                                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditingTeamId(null)}>
+                                  <X className="w-4 h-4" />
+                                </Button>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-2">
+                                <span className="font-medium">{member.team_name}</span>
+                                {member.role === 'commissioner' && (
+                                  <Crown className="w-4 h-4 text-primary" />
+                                )}
+                                {isOwnMember && (
+                                  <Button 
+                                    size="icon" 
+                                    variant="ghost" 
+                                    className="h-6 w-6 opacity-50 hover:opacity-100"
+                                    onClick={() => {
+                                      setEditingTeamId(member.id);
+                                      setEditingTeamName(member.team_name);
+                                    }}
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                  </Button>
+                                )}
+                              </div>
+                            )}
+                            <div className="flex items-center gap-1">
+                              <span className="text-sm text-muted-foreground">
+                                {member.profiles?.name || member.profiles?.email}
+                              </span>
+                              {isOwnMember && !editingProfileName && (
                                 <Button 
                                   size="icon" 
                                   variant="ghost" 
-                                  className="h-6 w-6 opacity-50 hover:opacity-100"
+                                  className="h-5 w-5 opacity-50 hover:opacity-100"
                                   onClick={() => {
-                                    setEditingTeamId(member.id);
-                                    setEditingTeamName(member.team_name);
+                                    setEditingProfileName(true);
+                                    setNewProfileName(member.profiles?.name || '');
                                   }}
                                 >
-                                  <Pencil className="w-3 h-3" />
+                                  <Pencil className="w-2.5 h-2.5" />
                                 </Button>
                               )}
                             </div>
-                          )}
-                          <div className="flex items-center gap-1">
-                            <span className="text-sm text-muted-foreground">
-                              {member.profiles?.name || member.profiles?.email}
-                            </span>
-                            {isOwnMember && !editingProfileName && (
-                              <Button 
-                                size="icon" 
-                                variant="ghost" 
-                                className="h-5 w-5 opacity-50 hover:opacity-100"
-                                onClick={() => {
-                                  setEditingProfileName(true);
-                                  setNewProfileName(member.profiles?.name || '');
-                                }}
-                              >
-                                <Pencil className="w-2.5 h-2.5" />
-                              </Button>
+                            {isOwnMember && editingProfileName && (
+                              <div className="flex items-center gap-2 mt-1">
+                                <Input
+                                  value={newProfileName}
+                                  onChange={(e) => setNewProfileName(e.target.value)}
+                                  placeholder="Your name"
+                                  className="h-7 w-40 bg-secondary"
+                                  autoFocus
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') handleUpdateProfileName();
+                                    if (e.key === 'Escape') setEditingProfileName(false);
+                                  }}
+                                />
+                                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={handleUpdateProfileName}>
+                                  <Check className="w-4 h-4 text-green-500" />
+                                </Button>
+                                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditingProfileName(false)}>
+                                  <X className="w-4 h-4" />
+                                </Button>
+                              </div>
                             )}
                           </div>
-                          {isOwnMember && editingProfileName && (
-                            <div className="flex items-center gap-2 mt-1">
-                              <Input
-                                value={newProfileName}
-                                onChange={(e) => setNewProfileName(e.target.value)}
-                                placeholder="Your name"
-                                className="h-7 w-40 bg-secondary"
-                                autoFocus
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') handleUpdateProfileName();
-                                  if (e.key === 'Escape') setEditingProfileName(false);
-                                }}
-                              />
-                              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={handleUpdateProfileName}>
-                                <Check className="w-4 h-4 text-green-500" />
-                              </Button>
-                              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditingProfileName(false)}>
-                                <X className="w-4 h-4" />
-                              </Button>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <div className="text-right">
+                            <div className="text-sm font-medium text-primary">
+                              {member.budget_remaining} FC
                             </div>
+                            {drafted > 0 ? (
+                              <button
+                                onClick={() => {
+                                  const newExpanded = new Set(expandedMembers);
+                                  if (isExpanded) {
+                                    newExpanded.delete(member.id);
+                                  } else {
+                                    newExpanded.add(member.id);
+                                  }
+                                  setExpandedMembers(newExpanded);
+                                }}
+                                className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
+                              >
+                                {drafted}/{MAX_ROSTER_SIZE} athletes
+                                {isExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                              </button>
+                            ) : (
+                              <div className="text-xs text-muted-foreground">
+                                {drafted}/{MAX_ROSTER_SIZE} athletes
+                              </div>
+                            )}
+                          </div>
+                          {canKick && (
+                            <Button 
+                              size="icon" 
+                              variant="ghost" 
+                              className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                              onClick={() => setMemberToKick(member)}
+                            >
+                              <UserMinus className="w-4 h-4" />
+                            </Button>
                           )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-4">
-                        <div className="text-right">
-                          <div className="text-sm font-medium text-primary">
-                            {member.budget_remaining} FC
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {drafted}/{MAX_ROSTER_SIZE} athletes
+                      {isExpanded && roster.length > 0 && (
+                        <div className="px-4 pb-4 pl-16">
+                          <div className="bg-secondary/30 rounded-lg p-3">
+                            <div className="text-xs text-muted-foreground mb-2">Roster</div>
+                            <div className="space-y-1">
+                              {roster.map((athlete) => (
+                                <div key={athlete.id} className="text-sm">
+                                  {athlete.name}
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         </div>
-                        {canKick && (
-                          <Button 
-                            size="icon" 
-                            variant="ghost" 
-                            className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                            onClick={() => setMemberToKick(member)}
-                          >
-                            <UserMinus className="w-4 h-4" />
-                          </Button>
-                        )}
-                      </div>
+                      )}
                     </div>
                   );
                 })}

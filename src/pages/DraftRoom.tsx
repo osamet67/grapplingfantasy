@@ -634,8 +634,7 @@ const DraftRoom = () => {
             <div className="divide-y divide-border/50">
               {members.map((member) => {
                 const drafted = rosterCounts[member.id] || 0;
-                const openSpots = MAX_ROSTER_SIZE - drafted;
-                const isFull = openSpots <= 0;
+                const isFull = drafted >= MAX_ROSTER_SIZE;
                 
                 return (
                   <div
@@ -643,10 +642,12 @@ const DraftRoom = () => {
                     className={`p-4 flex items-center justify-between ${member.user_id === user?.id ? 'bg-primary/10' : ''} ${isFull ? 'opacity-50' : ''}`}
                   >
                     <div>
-                      <div className="font-medium">{member.team_name}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {drafted}/{MAX_ROSTER_SIZE} drafted
-                        {isFull && <span className="text-green-500 ml-1">• Full</span>}
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">{member.team_name}</span>
+                        <span className="text-sm text-muted-foreground">
+                          ({drafted}/{MAX_ROSTER_SIZE})
+                        </span>
+                        {isFull && <span className="text-xs text-green-500">• Full</span>}
                       </div>
                       {member.user_id === user?.id && (
                         <div className="text-xs text-primary">You</div>

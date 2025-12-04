@@ -5,12 +5,14 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { Trophy, ArrowLeft, Gavel, Users, DollarSign, Search } from 'lucide-react';
+import { Trophy, ArrowLeft, Gavel, Users, DollarSign, Search, Clock, Plus } from 'lucide-react';
+import { useDraftCountdown, formatCountdown } from '@/hooks/useDraftCountdown';
 
 interface League {
   id: string;
   name: string;
   status: string;
+  commissioner_id: string;
 }
 
 interface Athlete {
@@ -34,6 +36,7 @@ interface Nomination {
   current_bid: number;
   leading_member_id: string | null;
   status: string;
+  expires_at: string | null;
   athletes: Athlete;
 }
 
@@ -105,6 +108,7 @@ const DraftRoom = () => {
           current_bid,
           leading_member_id,
           status,
+          expires_at,
           athletes (id, name, team, belt, weight_class)
         `)
         .eq('league_id', id)
@@ -164,6 +168,7 @@ const DraftRoom = () => {
     }
 
     try {
+      const expiresAt = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
       const { data, error } = await supabase
         .from('draft_nominations')
         .insert({
@@ -172,6 +177,7 @@ const DraftRoom = () => {
           athlete_id: athlete.id,
           current_bid: 1,
           leading_member_id: currentMember.id,
+          expires_at: expiresAt,
         })
         .select(`
           id,
@@ -179,6 +185,7 @@ const DraftRoom = () => {
           current_bid,
           leading_member_id,
           status,
+          expires_at,
           athletes (id, name, team, belt, weight_class)
         `)
         .single();
@@ -333,6 +340,33 @@ const DraftRoom = () => {
   }
 
   const leadingMember = members.find(m => m.id === currentNomination?.leading_member_id);
+  const isCommissioner = league?.commissioner_id === user?.id;
+  const countdown = useDraftCountdown(currentNomination?.expires_at || null);
+
+  const handleExtendTime = async () => {
+    if (!currentNomination || !isCommissioner) return;
+
+    try {
+      const currentExpiry = new Date(currentNomination.expires_at || Date.now());
+      const newExpiry = new Date(currentExpiry.getTime() + 6 * 60 * 60 * 1000).toISOString();
+      
+      const { error } = await supabase
+        .from('draft_nominations')
+        .update({ expires_at: newExpiry })
+        .eq('id', currentNomination.id);
+
+      if (error) throw error;
+      
+      toast({ title: "Time Extended", description: "Added 6 hours to the bidding window." });
+      fetchDraftData();
+    } catch (error: any) {
+      toast({
+        title: "Error extending time",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -374,13 +408,35 @@ const DraftRoom = () => {
                 </div>
 
                 <div className="bg-secondary/50 rounded-xl p-6 mb-6">
-                  <div className="text-center">
-                    <div className="text-sm text-muted-foreground mb-1">Current Bid</div>
-                    <div className="font-display text-5xl text-primary mb-2">
-                      {currentNomination.current_bid} FC
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="text-center">
+                      <div className="text-sm text-muted-foreground mb-1">Current Bid</div>
+                      <div className="font-display text-4xl text-primary">
+                        {currentNomination.current_bid} FC
+                      </div>
+                      <div className="text-sm text-muted-foreground mt-1">
+                        Leading: <span className="text-foreground font-medium">{leadingMember?.team_name || 'Unknown'}</span>
+                      </div>
                     </div>
-                    <div className="text-sm text-muted-foreground">
-                      Leading: <span className="text-foreground font-medium">{leadingMember?.team_name || 'Unknown'}</span>
+                    <div className="text-center">
+                      <div className="text-sm text-muted-foreground mb-1 flex items-center justify-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        Time Remaining
+                      </div>
+                      <div className={`font-display text-4xl ${countdown.isExpired ? 'text-destructive' : countdown.totalSeconds < 3600 ? 'text-yellow-500' : 'text-foreground'}`}>
+                        {formatCountdown(countdown)}
+                      </div>
+                      {isCommissioner && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={handleExtendTime}
+                          className="mt-2 text-xs"
+                        >
+                          <Plus className="w-3 h-3 mr-1" />
+                          Extend 6 Hours
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </div>

@@ -49,6 +49,7 @@ export type Database = {
           athlete_id: string
           created_at: string
           current_bid: number
+          expires_at: string | null
           id: string
           leading_member_id: string | null
           league_id: string
@@ -60,6 +61,7 @@ export type Database = {
           athlete_id: string
           created_at?: string
           current_bid?: number
+          expires_at?: string | null
           id?: string
           leading_member_id?: string | null
           league_id: string
@@ -71,6 +73,7 @@ export type Database = {
           athlete_id?: string
           created_at?: string
           current_bid?: number
+          expires_at?: string | null
           id?: string
           leading_member_id?: string | null
           league_id?: string

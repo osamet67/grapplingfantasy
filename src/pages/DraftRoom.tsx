@@ -51,16 +51,6 @@ const DraftRoom = () => {
   const { toast } = useToast();
 
   const currentMember = members.find(m => m.user_id === user?.id);
-
-  // DEBUG: Log state on every render
-  console.log('DraftRoom render:', { 
-    user: user?.id, 
-    currentMember: currentMember?.id, 
-    currentNomination: currentNomination?.id,
-    membersCount: members.length,
-    athletesCount: athletes.length,
-    loading 
-  });
   const filteredAthletes = athletes.filter((athlete) => {
     if (!athleteSearch.trim()) return true;
     const search = athleteSearch.toLowerCase();
@@ -160,8 +150,6 @@ const DraftRoom = () => {
   };
 
   const handleNominate = async (athlete: Athlete) => {
-    console.log('Nominate clicked:', { currentMember, currentNomination, user: user?.id, athlete: athlete.name });
-    
     if (!currentMember) {
       toast({ title: "Error", description: "You're not a member of this league", variant: "destructive" });
       return;
@@ -176,12 +164,6 @@ const DraftRoom = () => {
     }
 
     try {
-      console.log('Attempting insert with:', {
-        league_id: id,
-        nominated_by_member_id: currentMember.id,
-        athlete_id: athlete.id,
-      });
-      
       const { data, error } = await supabase
         .from('draft_nominations')
         .insert({
@@ -193,15 +175,13 @@ const DraftRoom = () => {
         })
         .select();
 
-      console.log('Insert result:', { data, error });
-
-      if (error) {
-        console.error('Insert error:', error);
-        throw error;
-      }
+      if (error) throw error;
       
       toast({ title: "Success", description: `Nominated ${athlete.name}` });
       setBidAmount('');
+      
+      // Refresh data to show the nomination
+      await fetchDraftData();
 
       // Send notification in background
       supabase.functions.invoke('send-notification', {
@@ -217,7 +197,7 @@ const DraftRoom = () => {
         },
       }).catch(console.error);
     } catch (error: any) {
-      console.error('Caught error:', error);
+      console.error('Nomination error:', error);
       toast({
         title: "Error nominating athlete",
         description: error.message,
@@ -462,17 +442,13 @@ const DraftRoom = () => {
                           </div>
                         </div>
                         {!currentNomination && (
-                          <button
-                            type="button"
-                            className="px-3 py-1 text-sm border border-border rounded-md hover:bg-secondary"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              console.log('Native button clicked for:', athlete.name);
-                              handleNominate(athlete);
-                            }}
+                          <Button 
+                            variant="outline" 
+                            size="sm"
+                            onClick={() => handleNominate(athlete)}
                           >
                             Nominate
-                          </button>
+                          </Button>
                         )}
                       </div>
                     ))}

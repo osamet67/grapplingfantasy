@@ -153,7 +153,7 @@ const DraftRoom = () => {
   };
 
   const handleNominate = async (athlete: Athlete) => {
-    if (!currentMember || currentNomination) return;
+    if (!currentMember || currentNomination || !user) return;
 
     try {
       const { error } = await supabase
@@ -168,6 +168,20 @@ const DraftRoom = () => {
 
       if (error) throw error;
       setBidAmount('');
+
+      // Send notification in background
+      supabase.functions.invoke('send-notification', {
+        body: {
+          type: 'draft_nomination',
+          league_id: id,
+          exclude_user_id: user.id,
+          data: {
+            athlete_name: athlete.name,
+            nominator_name: currentMember.team_name,
+            starting_bid: 1,
+          },
+        },
+      }).catch(console.error);
     } catch (error: any) {
       toast({
         title: "Error nominating athlete",
@@ -178,7 +192,7 @@ const DraftRoom = () => {
   };
 
   const handleBid = async () => {
-    if (!currentMember || !currentNomination) return;
+    if (!currentMember || !currentNomination || !user) return;
 
     const bid = parseInt(bidAmount);
     if (isNaN(bid) || bid <= currentNomination.current_bid) {
@@ -210,6 +224,20 @@ const DraftRoom = () => {
 
       if (error) throw error;
       setBidAmount('');
+
+      // Send notification in background
+      supabase.functions.invoke('send-notification', {
+        body: {
+          type: 'draft_bid',
+          league_id: id,
+          exclude_user_id: user.id,
+          data: {
+            athlete_name: currentNomination.athletes.name,
+            bidder_name: currentMember.team_name,
+            bid_amount: bid,
+          },
+        },
+      }).catch(console.error);
     } catch (error: any) {
       toast({
         title: "Error placing bid",

@@ -10,7 +10,7 @@ const corsHeaders = {
 };
 
 interface NotificationRequest {
-  type: "comment" | "draft_started" | "results_posted" | "trade_proposed" | "free_agency";
+  type: "comment" | "draft_started" | "results_posted" | "trade_proposed" | "free_agency" | "draft_nomination" | "draft_bid";
   league_id: string;
   exclude_user_id?: string; // Don't notify the user who triggered the event
   data?: Record<string, any>;
@@ -126,6 +126,27 @@ const handler = async (req: Request): Promise<Response> => {
           <h2>📢 Free Agency Update</h2>
           <p>There's new free agency activity in <strong>${leagueName}</strong>.</p>
           <p><a href="${Deno.env.get("VITE_APP_URL") || "https://grapplingleague.info"}/league/${league_id}/free-agency" style="display: inline-block; background: #d4af37; color: #000; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">View Free Agency</a></p>
+        `;
+        break;
+
+      case "draft_nomination":
+        subject = `🎯 ${data?.athlete_name} nominated in ${leagueName}`;
+        htmlContent = `
+          <h2>🎯 New Nomination!</h2>
+          <p><strong>${data?.nominator_name}</strong> has nominated <strong>${data?.athlete_name}</strong> in the draft.</p>
+          <p>Starting bid: <strong>${data?.starting_bid || 1} FC</strong></p>
+          <p>Get to the draft room to place your bid!</p>
+          <p><a href="${Deno.env.get("VITE_APP_URL") || "https://grapplingleague.info"}/draft/${league_id}" style="display: inline-block; background: #d4af37; color: #000; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">Join Draft Room</a></p>
+        `;
+        break;
+
+      case "draft_bid":
+        subject = `💰 New bid on ${data?.athlete_name} in ${leagueName}`;
+        htmlContent = `
+          <h2>💰 New Bid Placed!</h2>
+          <p><strong>${data?.bidder_name}</strong> has bid <strong>${data?.bid_amount} FC</strong> on <strong>${data?.athlete_name}</strong>.</p>
+          <p>Will you outbid them?</p>
+          <p><a href="${Deno.env.get("VITE_APP_URL") || "https://grapplingleague.info"}/draft/${league_id}" style="display: inline-block; background: #d4af37; color: #000; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">Join Draft Room</a></p>
         `;
         break;
 

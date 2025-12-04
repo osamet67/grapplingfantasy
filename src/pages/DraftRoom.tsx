@@ -119,11 +119,9 @@ const DraftRoom = () => {
         `)
         .eq('league_id', id)
         .eq('status', 'active')
-        .single();
+        .maybeSingle();
 
-      if (nominationData) {
-        setCurrentNomination(nominationData as Nomination);
-      }
+      setCurrentNomination(nominationData as Nomination | null);
     } catch (error: any) {
       toast({
         title: "Error loading draft",

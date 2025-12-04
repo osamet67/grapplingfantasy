@@ -52,6 +52,15 @@ const DraftRoom = () => {
 
   const currentMember = members.find(m => m.user_id === user?.id);
 
+  // DEBUG: Log state on every render
+  console.log('DraftRoom render:', { 
+    user: user?.id, 
+    currentMember: currentMember?.id, 
+    currentNomination: currentNomination?.id,
+    membersCount: members.length,
+    athletesCount: athletes.length,
+    loading 
+  });
   const filteredAthletes = athletes.filter((athlete) => {
     if (!athleteSearch.trim()) return true;
     const search = athleteSearch.toLowerCase();
@@ -440,13 +449,17 @@ const DraftRoom = () => {
                           </div>
                         </div>
                         {!currentNomination && (
-                          <Button 
-                            variant="outline" 
-                            size="sm"
-                            onClick={() => handleNominate(athlete)}
+                          <button
+                            type="button"
+                            className="px-3 py-1 text-sm border border-border rounded-md hover:bg-secondary"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              console.log('Native button clicked for:', athlete.name);
+                              handleNominate(athlete);
+                            }}
                           >
                             Nominate
-                          </Button>
+                          </button>
                         )}
                       </div>
                     ))}

@@ -5,7 +5,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { Trophy, ArrowLeft, Gavel, Users, DollarSign } from 'lucide-react';
+import { Trophy, ArrowLeft, Gavel, Users, DollarSign, Search } from 'lucide-react';
 
 interface League {
   id: string;
@@ -45,11 +45,23 @@ const DraftRoom = () => {
   const [members, setMembers] = useState<Member[]>([]);
   const [currentNomination, setCurrentNomination] = useState<Nomination | null>(null);
   const [bidAmount, setBidAmount] = useState('');
+  const [athleteSearch, setAthleteSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const { toast } = useToast();
 
   const currentMember = members.find(m => m.user_id === user?.id);
+
+  const filteredAthletes = athletes.filter((athlete) => {
+    if (!athleteSearch.trim()) return true;
+    const search = athleteSearch.toLowerCase();
+    return (
+      athlete.name.toLowerCase().includes(search) ||
+      athlete.team?.toLowerCase().includes(search) ||
+      athlete.belt?.toLowerCase().includes(search) ||
+      athlete.weight_class?.toLowerCase().includes(search)
+    );
+  });
 
   useEffect(() => {
     if (id) {
@@ -356,31 +368,46 @@ const DraftRoom = () => {
 
             {/* Available Athletes */}
             <div className="card-elevated rounded-xl border border-border/50 overflow-hidden">
-              <div className="p-6 border-b border-border/50">
+              <div className="p-6 border-b border-border/50 space-y-4">
                 <h2 className="font-display text-xl tracking-wide">AVAILABLE ATHLETES</h2>
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Search by name, team, belt, weight..."
+                    value={athleteSearch}
+                    onChange={(e) => setAthleteSearch(e.target.value)}
+                    className="pl-10 bg-secondary/50 border-border"
+                  />
+                </div>
               </div>
               <div className="max-h-96 overflow-y-auto">
-                <div className="divide-y divide-border/50">
-                  {athletes.map((athlete) => (
-                    <div
-                      key={athlete.id}
-                      className="p-4 flex items-center justify-between hover:bg-secondary/30 transition-colors cursor-pointer"
-                      onClick={() => !currentNomination && handleNominate(athlete)}
-                    >
-                      <div>
-                        <div className="font-medium">{athlete.name}</div>
-                        <div className="text-sm text-muted-foreground">
-                          {athlete.team} • {athlete.belt} • {athlete.weight_class}
+                {filteredAthletes.length === 0 ? (
+                  <div className="p-8 text-center text-muted-foreground">
+                    No athletes found matching "{athleteSearch}"
+                  </div>
+                ) : (
+                  <div className="divide-y divide-border/50">
+                    {filteredAthletes.map((athlete) => (
+                      <div
+                        key={athlete.id}
+                        className="p-4 flex items-center justify-between hover:bg-secondary/30 transition-colors cursor-pointer"
+                        onClick={() => !currentNomination && handleNominate(athlete)}
+                      >
+                        <div>
+                          <div className="font-medium">{athlete.name}</div>
+                          <div className="text-sm text-muted-foreground">
+                            {athlete.team} • {athlete.belt} • {athlete.weight_class}
+                          </div>
                         </div>
+                        {!currentNomination && (
+                          <Button variant="outline" size="sm">
+                            Nominate
+                          </Button>
+                        )}
                       </div>
-                      {!currentNomination && (
-                        <Button variant="outline" size="sm">
-                          Nominate
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>

@@ -14,7 +14,7 @@ interface Comment {
   member_id: string;
   league_members: {
     team_name: string;
-  };
+  } | null;
 }
 
 interface LeagueCommentsProps {
@@ -52,7 +52,7 @@ export function LeagueComments({ leagueId, currentMemberId }: LeagueCommentsProp
             .single();
           
           if (data) {
-            setComments((prev) => [...prev, data as Comment]);
+            setComments((prev) => [...prev, data as unknown as Comment]);
           }
         }
       )
@@ -82,7 +82,7 @@ export function LeagueComments({ leagueId, currentMemberId }: LeagueCommentsProp
       return;
     }
 
-    setComments((data as Comment[]) || []);
+    setComments((data as unknown as Comment[]) || []);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

@@ -173,15 +173,26 @@ const DraftRoom = () => {
           current_bid: 1,
           leading_member_id: currentMember.id,
         })
-        .select();
+        .select(`
+          id,
+          athlete_id,
+          current_bid,
+          leading_member_id,
+          status,
+          athletes (id, name, team, belt, weight_class)
+        `)
+        .single();
 
       if (error) throw error;
       
-      toast({ title: "Success", description: `Nominated ${athlete.name}` });
-      setBidAmount('');
+      // Immediately update UI with the new nomination
+      if (data) {
+        setCurrentNomination(data as Nomination);
+      }
       
-      // Refresh data to show the nomination
-      await fetchDraftData();
+      toast({ title: "Athlete Nominated", description: `${athlete.name} is now up for bidding!` });
+      setBidAmount('');
+      setAthleteSearch(''); // Clear search
 
       // Send notification in background
       supabase.functions.invoke('send-notification', {

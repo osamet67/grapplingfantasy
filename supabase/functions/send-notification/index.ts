@@ -182,12 +182,22 @@ const handler = async (req: Request): Promise<Response> => {
       </html>
     `;
 
-    // Send emails to all recipients
+    // Helper function to add delay
+    const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+    // Send emails to all recipients with rate limiting (2 req/sec max for Resend)
     let successful = 0;
     let failed = 0;
     const errors: string[] = [];
 
-    for (const recipient of recipients) {
+    for (let i = 0; i < recipients.length; i++) {
+      const recipient = recipients[i];
+      
+      // Add 500ms delay between calls to stay under Resend's 2 req/sec limit
+      if (i > 0) {
+        await delay(500);
+      }
+
       try {
         const { data, error } = await resend.emails.send({
           from: "Fantasy BJJ <noreply@grapplingleague.info>",

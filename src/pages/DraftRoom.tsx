@@ -418,8 +418,7 @@ const DraftRoom = () => {
                     {filteredAthletes.map((athlete) => (
                       <div
                         key={athlete.id}
-                        className="p-4 flex items-center justify-between hover:bg-secondary/30 transition-colors cursor-pointer"
-                        onClick={() => !currentNomination && handleNominate(athlete)}
+                        className="p-4 flex items-center justify-between hover:bg-secondary/30 transition-colors"
                       >
                         <div>
                           <div className="font-medium">{athlete.name}</div>
@@ -428,7 +427,11 @@ const DraftRoom = () => {
                           </div>
                         </div>
                         {!currentNomination && (
-                          <Button variant="outline" size="sm">
+                          <Button 
+                            variant="outline" 
+                            size="sm"
+                            onClick={() => handleNominate(athlete)}
+                          >
                             Nominate
                           </Button>
                         )}

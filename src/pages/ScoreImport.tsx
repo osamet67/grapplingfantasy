@@ -182,6 +182,15 @@ const ScoreImport = () => {
         description: `${validResults.length} match results have been recorded.`,
       });
 
+      // Send notification to league members (don't block navigation)
+      supabase.functions.invoke('send-notification', {
+        body: {
+          type: 'results_posted',
+          league_id: league.id,
+          exclude_user_id: user?.id,
+        },
+      }).catch(console.error);
+
       navigate(`/league/${id}/standings`);
     } catch (error: any) {
       toast({

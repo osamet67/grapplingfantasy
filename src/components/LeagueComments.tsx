@@ -20,9 +20,10 @@ interface Comment {
 interface LeagueCommentsProps {
   leagueId: string;
   currentMemberId: string | undefined;
+  currentMemberTeamName?: string;
 }
 
-export function LeagueComments({ leagueId, currentMemberId }: LeagueCommentsProps) {
+export function LeagueComments({ leagueId, currentMemberId, currentMemberTeamName }: LeagueCommentsProps) {
   const { user } = useAuth();
   const { toast } = useToast();
   const [comments, setComments] = useState<Comment[]>([]);
@@ -90,15 +91,26 @@ export function LeagueComments({ leagueId, currentMemberId }: LeagueCommentsProp
     if (!newComment.trim() || !currentMemberId || !user) return;
 
     setPosting(true);
+    const content = newComment.trim();
     try {
       const { error } = await supabase.from('league_comments').insert({
         league_id: leagueId,
         member_id: currentMemberId,
-        content: newComment.trim(),
+        content,
       });
 
       if (error) throw error;
       setNewComment('');
+
+      // Send notification in background (don't block)
+      supabase.functions.invoke('send-notification', {
+        body: {
+          type: 'comment',
+          league_id: leagueId,
+          exclude_user_id: user.id,
+          data: { content, poster_name: currentMemberTeamName || 'Someone' },
+        },
+      }).catch(console.error);
     } catch (error: any) {
       toast({
         title: 'Error posting comment',

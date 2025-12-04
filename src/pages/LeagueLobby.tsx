@@ -350,12 +350,14 @@ const LeagueLobby = () => {
                 Standings
               </Button>
             </Link>
+            {/* Free Agency hidden for now
             <Link to={`/league/${id}/free-agency`}>
               <Button variant="ghost" size="sm">
                 <UserPlus className="w-4 h-4 mr-2" />
                 Free Agency
               </Button>
             </Link>
+            */}
             <Link to={`/league/${id}/trades`}>
               <Button variant="ghost" size="sm">
                 <ArrowLeftRight className="w-4 h-4 mr-2" />

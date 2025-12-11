@@ -179,12 +179,167 @@ const handler = async (req: Request): Promise<Response> => {
       }
     }
 
-    console.log(`Completed: ${totalSent} emails sent, ${totalFailed} failed`);
+    console.log(`1-Hour warnings completed: ${totalSent} emails sent, ${totalFailed} failed`);
+
+    // ========== PART 2: Daily Turn Reminders ==========
+    console.log("Checking for leagues needing turn reminders...");
+
+    // Find leagues in drafting status that haven't had a reminder in the last 24 hours
+    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+    const { data: draftingLeagues, error: leaguesError } = await supabase
+      .from("leagues")
+      .select("id, name, last_turn_reminder_sent")
+      .eq("status", "drafting")
+      .or(`last_turn_reminder_sent.is.null,last_turn_reminder_sent.lt.${twentyFourHoursAgo}`);
+
+    if (leaguesError) {
+      console.error("Error fetching drafting leagues:", leaguesError);
+    } else if (draftingLeagues && draftingLeagues.length > 0) {
+      console.log(`Found ${draftingLeagues.length} leagues needing turn reminders`);
+
+      for (const league of draftingLeagues) {
+        // Check if there's NO active nomination (meaning someone needs to nominate)
+        const { data: activeNomination } = await supabase
+          .from("draft_nominations")
+          .select("id")
+          .eq("league_id", league.id)
+          .eq("status", "active")
+          .maybeSingle();
+
+        if (activeNomination) {
+          console.log(`League ${league.name} has active nomination, skipping turn reminder`);
+          continue;
+        }
+
+        // Get all members with roster counts
+        const { data: members, error: membersError } = await supabase
+          .from("league_members")
+          .select("id, user_id, team_name, profiles(email, name)")
+          .eq("league_id", league.id);
+
+        if (membersError || !members) {
+          console.error("Error fetching members:", membersError);
+          continue;
+        }
+
+        // Get roster counts
+        const { data: rosterData } = await supabase
+          .from("roster_slots")
+          .select("league_member_id")
+          .in("league_member_id", members.map((m: any) => m.id));
+
+        const rosterCounts: { [key: string]: number } = {};
+        rosterData?.forEach((slot: any) => {
+          rosterCounts[slot.league_member_id] = (rosterCounts[slot.league_member_id] || 0) + 1;
+        });
+
+        const MAX_ROSTER_SIZE = 6;
+        const eligibleMembers = members.filter((m: any) => (rosterCounts[m.id] || 0) < MAX_ROSTER_SIZE);
+
+        if (eligibleMembers.length === 0) {
+          console.log(`League ${league.name} has all full rosters, skipping`);
+          continue;
+        }
+
+        // Get the last completed nomination to find the next nominator
+        const { data: lastNomination } = await supabase
+          .from("draft_nominations")
+          .select("nominated_by_member_id")
+          .eq("league_id", league.id)
+          .eq("status", "won")
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        let nextNominator: any = eligibleMembers[0];
+        if (lastNomination?.nominated_by_member_id) {
+          const lastIndex = eligibleMembers.findIndex((m: any) => m.id === lastNomination.nominated_by_member_id);
+          if (lastIndex !== -1) {
+            const nextIndex = (lastIndex + 1) % eligibleMembers.length;
+            nextNominator = eligibleMembers[nextIndex];
+          }
+        }
+
+        const profile = nextNominator?.profiles;
+        const nominatorEmail = profile?.email;
+        const nominatorName = profile?.name || nextNominator?.team_name;
+
+        if (!nominatorEmail) {
+          console.log(`No valid email for next nominator in ${league.name}`);
+          continue;
+        }
+
+        console.log(`Sending turn reminder to ${nextNominator.team_name} in ${league.name}`);
+
+        const subject = `🎯 It's Your Turn to Nominate in ${league.name}!`;
+        const htmlContent = `
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          </head>
+          <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0a0a; color: #ffffff; padding: 40px 20px; margin: 0;">
+            <div style="max-width: 600px; margin: 0 auto; background: #141414; border-radius: 12px; padding: 32px; border: 1px solid #262626;">
+              <div style="text-align: center; margin-bottom: 24px;">
+                <h1 style="color: #d4af37; font-size: 24px; margin: 0;">Fantasy BJJ</h1>
+              </div>
+              <h2 style="color: #d4af37;">🎯 Your Turn to Nominate!</h2>
+              <p>Hey <strong>${nominatorName}</strong>,</p>
+              <p>The draft in <strong>${league.name}</strong> is waiting for you to nominate an athlete!</p>
+              <p>Head to the draft room and select your next pick.</p>
+              <p style="text-align: center; margin: 24px 0;">
+                <a href="${Deno.env.get("VITE_APP_URL") || "https://grapplingleague.info"}/draft/${league.id}" style="display: inline-block; background: #d4af37; color: #000; padding: 14px 28px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px;">Go to Draft Room</a>
+              </p>
+              <hr style="border: none; border-top: 1px solid #262626; margin: 32px 0;">
+              <p style="color: #666; font-size: 12px; text-align: center;">
+                You're receiving this daily reminder because you're the current nominator in ${league.name}.<br>
+                <a href="${Deno.env.get("VITE_APP_URL") || "https://grapplingleague.info"}" style="color: #d4af37;">grapplingleague.info</a>
+              </p>
+            </div>
+          </body>
+          </html>
+        `;
+
+        await delay(500);
+
+        try {
+          const { error } = await resend.emails.send({
+            from: "Fantasy BJJ <noreply@grapplingleague.info>",
+            to: [nominatorEmail],
+            subject,
+            html: htmlContent,
+          });
+
+          if (error) {
+            console.error(`Failed to send turn reminder:`, error);
+            totalFailed++;
+          } else {
+            console.log(`Sent turn reminder to ${nominatorEmail}`);
+            totalSent++;
+
+            // Update last_turn_reminder_sent
+            await supabase
+              .from("leagues")
+              .update({ last_turn_reminder_sent: new Date().toISOString() })
+              .eq("id", league.id);
+          }
+        } catch (err: any) {
+          console.error(`Exception sending turn reminder:`, err);
+          totalFailed++;
+        }
+      }
+    } else {
+      console.log("No leagues needing turn reminders");
+    }
+
+    console.log(`Total completed: ${totalSent} emails sent, ${totalFailed} failed`);
 
     return new Response(
       JSON.stringify({ 
-        message: "Warnings processed", 
-        nominations: nominations.length,
+        message: "Checks completed", 
+        nominationsWarned: nominations?.length || 0,
         emailsSent: totalSent,
         emailsFailed: totalFailed 
       }),

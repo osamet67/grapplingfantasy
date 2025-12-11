@@ -338,6 +338,7 @@ export type Database = {
           created_at: string
           event_arc_description: string | null
           id: string
+          last_turn_reminder_sent: string | null
           name: string
           season_type: Database["public"]["Enums"]["season_type"]
           status: Database["public"]["Enums"]["league_status"]
@@ -348,6 +349,7 @@ export type Database = {
           created_at?: string
           event_arc_description?: string | null
           id?: string
+          last_turn_reminder_sent?: string | null
           name: string
           season_type?: Database["public"]["Enums"]["season_type"]
           status?: Database["public"]["Enums"]["league_status"]
@@ -358,6 +360,7 @@ export type Database = {
           created_at?: string
           event_arc_description?: string | null
           id?: string
+          last_turn_reminder_sent?: string | null
           name?: string
           season_type?: Database["public"]["Enums"]["season_type"]
           status?: Database["public"]["Enums"]["league_status"]

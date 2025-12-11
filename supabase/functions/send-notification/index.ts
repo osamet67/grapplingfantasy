@@ -12,7 +12,8 @@ const corsHeaders = {
 interface NotificationRequest {
   type: "comment" | "draft_started" | "results_posted" | "trade_proposed" | "free_agency" | "draft_nomination" | "draft_bid";
   league_id: string;
-  exclude_user_id?: string; // Don't notify the user who triggered the event
+  exclude_user_id?: string; // Optional: Don't notify the user who triggered the event (used for comments only)
+  include_all?: boolean; // If true, include all members regardless of exclude_user_id
   data?: Record<string, any>;
 }
 
@@ -26,7 +27,7 @@ const handler = async (req: Request): Promise<Response> => {
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const { type, league_id, exclude_user_id, data }: NotificationRequest = await req.json();
+    const { type, league_id, exclude_user_id, include_all, data }: NotificationRequest = await req.json();
 
     console.log(`Processing notification: type=${type}, league_id=${league_id}`);
 
@@ -56,9 +57,13 @@ const handler = async (req: Request): Promise<Response> => {
       throw membersError;
     }
 
-    // Filter out the user who triggered the event
+    // Filter out the user who triggered the event (unless include_all is true)
     const recipients = members
-      ?.filter((m: any) => m.user_id !== exclude_user_id && m.profiles?.email)
+      ?.filter((m: any) => {
+        if (!m.profiles?.email) return false;
+        if (include_all) return true;
+        return m.user_id !== exclude_user_id;
+      })
       .map((m: any) => ({
         email: m.profiles.email,
         name: m.profiles.name || m.team_name,

@@ -248,12 +248,12 @@ const DraftRoom = () => {
       setBidAmount('');
       setAthleteSearch(''); // Clear search
 
-      // Send notification in background
+      // Send notification to ALL league members (including the nominator)
       supabase.functions.invoke('send-notification', {
         body: {
           type: 'draft_nomination',
           league_id: id,
-          exclude_user_id: user.id,
+          include_all: true,
           data: {
             athlete_name: athlete.name,
             nominator_name: currentMember.team_name,
@@ -305,12 +305,12 @@ const DraftRoom = () => {
       if (error) throw error;
       setBidAmount('');
 
-      // Send notification in background
+      // Send notification to ALL league members (including the bidder)
       supabase.functions.invoke('send-notification', {
         body: {
           type: 'draft_bid',
           league_id: id,
-          exclude_user_id: user.id,
+          include_all: true,
           data: {
             athlete_name: currentNomination.athletes.name,
             bidder_name: currentMember.team_name,

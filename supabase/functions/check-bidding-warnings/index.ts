@@ -9,6 +9,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+// Helper function to add delay for rate limiting
+const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
 const handler = async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -19,11 +22,12 @@ const handler = async (req: Request): Promise<Response> => {
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
+    let totalSent = 0;
+    let totalFailed = 0;
+
+    // ========== PART 1: 1-Hour Bidding Warnings ==========
     console.log("Checking for nominations expiring within 1 hour...");
 
-    // Find active nominations that:
-    // - Expire within the next hour
-    // - Haven't had their 1-hour warning sent yet
     const oneHourFromNow = new Date(Date.now() + 60 * 60 * 1000).toISOString();
     const now = new Date().toISOString();
 
@@ -58,12 +62,6 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     console.log(`Found ${nominations.length} nominations needing 1-hour warning`);
-
-    let totalSent = 0;
-    let totalFailed = 0;
-
-    // Helper function to add delay for rate limiting
-    const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
     for (const nomination of nominations) {
       const leagueName = (nomination.leagues as any)?.name || "Unknown League";

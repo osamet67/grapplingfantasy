@@ -6,6 +6,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { MessageSquare, Send } from 'lucide-react';
 import { format } from 'date-fns';
+import DOMPurify from 'dompurify';
 
 interface Comment {
   id: string;
@@ -91,24 +92,38 @@ export function LeagueComments({ leagueId, currentMemberId, currentMemberTeamNam
     if (!newComment.trim() || !currentMemberId || !user) return;
 
     setPosting(true);
-    const content = newComment.trim();
+    // SECURITY: Sanitize comment content to prevent XSS attacks
+    const rawContent = newComment.trim();
+    const sanitizedContent = DOMPurify.sanitize(rawContent, {
+      ALLOWED_TAGS: [], // Strip all HTML tags
+      ALLOWED_ATTR: [], // Strip all attributes
+      KEEP_CONTENT: true, // Keep text content
+    });
+
     try {
       const { error } = await supabase.from('league_comments').insert({
         league_id: leagueId,
         member_id: currentMemberId,
-        content,
+        content: sanitizedContent,
       });
 
       if (error) throw error;
       setNewComment('');
 
       // Send notification in background (don't block)
+      // Also sanitize content in notification
       supabase.functions.invoke('send-notification', {
         body: {
           type: 'comment',
           league_id: leagueId,
           exclude_user_id: user.id,
-          data: { content, poster_name: currentMemberTeamName || 'Someone' },
+          data: {
+            content: sanitizedContent,
+            poster_name: DOMPurify.sanitize(currentMemberTeamName || 'Someone', {
+              ALLOWED_TAGS: [],
+              ALLOWED_ATTR: [],
+            }),
+          },
         },
       }).catch(console.error);
     } catch (error: any) {
@@ -148,7 +163,12 @@ export function LeagueComments({ leagueId, currentMemberId, currentMemberTeamNam
                 </span>
               </div>
               <p className="text-sm text-foreground/90 break-words">
-                {comment.content}
+                {/* SECURITY: Sanitize output as defense-in-depth, even though input is sanitized */}
+                {DOMPurify.sanitize(comment.content, {
+                  ALLOWED_TAGS: [],
+                  ALLOWED_ATTR: [],
+                  KEEP_CONTENT: true,
+                })}
               </p>
             </div>
           ))

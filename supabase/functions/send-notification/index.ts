@@ -2,6 +2,18 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
+// SECURITY: HTML escape function to prevent XSS in emails
+function escapeHtml(text: string): string {
+  const map: Record<string, string> = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;',
+  };
+  return text.replace(/[&<>"']/g, (m) => map[m]);
+}
+
 const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
 const corsHeaders = {
@@ -84,12 +96,17 @@ const handler = async (req: Request): Promise<Response> => {
 
     switch (type) {
       case "comment":
-        subject = `New comment in ${leagueName}`;
+        // SECURITY: Escape HTML to prevent XSS in email
+        const posterName = escapeHtml(data?.poster_name || "Someone");
+        const commentContent = escapeHtml(data?.content || "");
+        const escapedLeagueName = escapeHtml(leagueName);
+
+        subject = `New comment in ${escapedLeagueName}`;
         htmlContent = `
-          <h2>New Comment in ${leagueName}</h2>
-          <p><strong>${data?.poster_name || "Someone"}</strong> posted a comment:</p>
+          <h2>New Comment in ${escapedLeagueName}</h2>
+          <p><strong>${posterName}</strong> posted a comment:</p>
           <blockquote style="background: #f5f5f5; padding: 12px; border-left: 4px solid #d4af37; margin: 16px 0;">
-            ${data?.content || ""}
+            ${commentContent}
           </blockquote>
           <p><a href="${Deno.env.get("VITE_APP_URL") || "https://grapplingleague.info"}/league/${league_id}">View in League</a></p>
         `;
@@ -135,21 +152,29 @@ const handler = async (req: Request): Promise<Response> => {
         break;
 
       case "draft_nomination":
-        subject = `🎯 ${data?.athlete_name} nominated in ${leagueName}`;
+        // SECURITY: Escape all user-provided data
+        const athleteName = escapeHtml(data?.athlete_name || "An athlete");
+        const nominatorName = escapeHtml(data?.nominator_name || "Someone");
+
+        subject = `🎯 ${athleteName} nominated in ${escapeHtml(leagueName)}`;
         htmlContent = `
           <h2>🎯 New Nomination!</h2>
-          <p><strong>${data?.nominator_name}</strong> has nominated <strong>${data?.athlete_name}</strong> in the draft.</p>
-          <p>Starting bid: <strong>${data?.starting_bid || 1} FC</strong></p>
+          <p><strong>${nominatorName}</strong> has nominated <strong>${athleteName}</strong> in the draft.</p>
+          <p>Starting bid: <strong>${parseInt(data?.starting_bid) || 1} FC</strong></p>
           <p>Get to the draft room to place your bid!</p>
           <p><a href="${Deno.env.get("VITE_APP_URL") || "https://grapplingleague.info"}/draft/${league_id}" style="display: inline-block; background: #d4af37; color: #000; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">Join Draft Room</a></p>
         `;
         break;
 
       case "draft_bid":
-        subject = `💰 New bid on ${data?.athlete_name} in ${leagueName}`;
+        // SECURITY: Escape all user-provided data
+        const bidAthleteNameEscaped = escapeHtml(data?.athlete_name || "an athlete");
+        const bidderName = escapeHtml(data?.bidder_name || "Someone");
+
+        subject = `💰 New bid on ${bidAthleteNameEscaped} in ${escapeHtml(leagueName)}`;
         htmlContent = `
           <h2>💰 New Bid Placed!</h2>
-          <p><strong>${data?.bidder_name}</strong> has bid <strong>${data?.bid_amount} FC</strong> on <strong>${data?.athlete_name}</strong>.</p>
+          <p><strong>${bidderName}</strong> has bid <strong>${parseInt(data?.bid_amount) || 0} FC</strong> on <strong>${bidAthleteNameEscaped}</strong>.</p>
           <p>Will you outbid them?</p>
           <p><a href="${Deno.env.get("VITE_APP_URL") || "https://grapplingleague.info"}/draft/${league_id}" style="display: inline-block; background: #d4af37; color: #000; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold;">Join Draft Room</a></p>
         `;

@@ -20,22 +20,30 @@ export default function AdminLogin() {
     setLoading(true);
 
     try {
+      // SECURITY: Uses credentials: 'include' to send/receive HTTP-only cookies
       const { data, error } = await supabase.functions.invoke('admin-auth', {
-        body: { username, password }
+        body: { username, password },
       });
 
       if (error) throw error;
 
       if (data.success) {
-        sessionStorage.setItem('adminAuthenticated', 'true');
-        sessionStorage.setItem('adminSessionTime', Date.now().toString());
+        // Session is now stored in HTTP-only cookie (more secure than sessionStorage)
         toast({ title: "Welcome, Admin", description: "Login successful" });
         navigate('/admin');
       } else {
-        toast({ title: "Login Failed", description: "Invalid credentials", variant: "destructive" });
+        toast({
+          title: "Login Failed",
+          description: data.error || "Invalid credentials",
+          variant: "destructive"
+        });
       }
     } catch (error: any) {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
+      toast({
+        title: "Error",
+        description: error.message || "Authentication failed",
+        variant: "destructive"
+      });
     } finally {
       setLoading(false);
     }

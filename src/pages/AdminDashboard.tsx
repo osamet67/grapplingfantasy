@@ -22,19 +22,26 @@ export default function AdminDashboard() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const isAuthenticated = sessionStorage.getItem('adminAuthenticated') === 'true';
-    const sessionTime = sessionStorage.getItem('adminSessionTime');
-    const sessionAge = sessionTime ? Date.now() - parseInt(sessionTime) : Infinity;
-    const maxSessionAge = 60 * 60 * 1000; // 1 hour
+    // SECURITY: Verify admin session server-side using JWT
+    const verifySession = async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke('verify-admin');
 
-    if (!isAuthenticated || sessionAge > maxSessionAge) {
-      sessionStorage.removeItem('adminAuthenticated');
-      sessionStorage.removeItem('adminSessionTime');
-      navigate('/admin/login');
-      return;
-    }
+        if (error || !data?.valid) {
+          console.log('Admin session invalid, redirecting to login');
+          navigate('/admin/login');
+          return;
+        }
 
-    fetchLeagues();
+        // Session is valid, fetch leagues
+        fetchLeagues();
+      } catch (error) {
+        console.error('Session verification error:', error);
+        navigate('/admin/login');
+      }
+    };
+
+    verifySession();
   }, [navigate]);
 
   const fetchLeagues = async () => {
@@ -71,8 +78,9 @@ export default function AdminDashboard() {
   };
 
   const handleLogout = () => {
-    sessionStorage.removeItem('adminAuthenticated');
-    sessionStorage.removeItem('adminSessionTime');
+    // Clear the HTTP-only cookie by calling a logout endpoint would be ideal
+    // For now, just navigate away - the cookie will expire on its own
+    document.cookie = 'admin_session=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;';
     navigate('/admin/login');
   };
 
